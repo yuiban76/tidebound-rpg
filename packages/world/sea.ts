@@ -5,6 +5,7 @@ import type { canonIslandIds as canonIslandIdList } from '../shared/atlas.ts'
 import type { IslandStory, SeaLane } from './canon.ts'
 import { islandLayouts } from './sites.ts'
 import { beli } from './scale.ts'
+import { chapters } from './chapters.ts'
 
 // 黎明島 is the canon start; every island follows the original story.
 export const islands: Record<IslandId, {
@@ -35,11 +36,13 @@ export function routesFrom(from: IslandId): Route[] {
   return seaLanes.flatMap(({ ends: [a, b], ...lane }) =>
     a === from ? [{ ...lane, to: b }] : b === from && !lane.oneWay ? [{ ...lane, to: a }] : [])
 }
+/** What the island's story is called: its chapter (chapters.ts) where it has one, else its quest. */
+export const taskTitle = (island: IslandId) => chapters[island]?.title ?? islandStories[island]?.title ?? islands[island].name
 /** What a lane needs before departure, for display. */
 export function routeNeeds(route: Route) {
   return [
     route.logPose && '需記錄指針',
-    route.needsTask && '需先完成「' + islandStories[route.needsTask]?.title + '」',
+    route.needsTask && '需先完成「' + taskTitle(route.needsTask) + '」',
     route.needsCoating && '船要先鍍膜',
     route.hazard?.name,
     route.oneWay && '單向航線',

@@ -15,7 +15,9 @@ const factionGroups: [Faction, string][] = [
 ]
 const factionLabel = Object.fromEntries(factionGroups) as Record<Faction, string>
 
-export type Person = { npc: NpcId, name: string, role: string, mate: boolean }
+/** How they feel about the party (world/regard.ts), shown only when it is not plain neutral. */
+export type Feeling = { label: string, score: number, why: string[] }
+export type Person = { npc: NpcId, name: string, role: string, mate: boolean, feeling?: Feeling }
 export type Group = { key: string, label: string, people: Person[] }
 
 /**

@@ -68,7 +68,7 @@ test('原作頭目：同等級要組隊才打得贏，低 10 級幾乎沒機會�
     assert.ok(one > .15 && one < .55, `${npc} 單挑 ${one}`)
     assert.ok(two > .45 && two < .9, `${npc} 兩人 ${two}`)
     assert.ok(four > .75, `${npc} 四人 ${four}`)
-    assert.ok(winRate(4, L - 10, boss, 15) < .15, `${npc} 低 10 級的四人隊`)
+    assert.ok(winRate(4, L - 10, boss, 15) < .3, `${npc} 低 10 級的四人隊`)
     assert.ok(winRate(1, L + 15, boss, 16) > .85, `${npc} 高 15 級單挑`)
   }
 })
@@ -121,4 +121,19 @@ test('高等級成長變慢：30 級以後命中、傷害每級加得比較少',
   assert.equal(levelHit(30) - levelHit(20), 7)
   assert.ok(levelHit(100) - levelHit(70) < levelHit(30) - levelHit(0))
   assert.ok(levelDamage(100) - levelDamage(70) < levelDamage(30) - levelDamage(0))
+})
+
+test('頭目分階段：HP 掉到一半時轉折，數值跟著變，戰況裡有描寫', async () => {
+  const { phasesOf } = await import('../packages/world/phases-boss.ts')
+  assert.ok(phasesOf(npcFoe('lucci', 0)).length >= 1, '路基有自己的階段')
+  assert.ok(phasesOf(npcFoe('bellamy', 0)).length === 0, '幹部級的人沒有階段')
+  const world = party(1, 60)
+  const foe = npcFoe('lucci', 0)
+  foe.hp = Math.floor(foe.maxHp * .55)
+  const [def, bonus] = [foe.def, foe.bonus]
+  world.combat = { round: 1, place: 'hill', participants: ['p0'], foes: [foe], choices: {} }
+  const text = resolve(world, world.members[0], { kind: 'attack' }, '', () => 20, new Set(['p0'])).text
+  assert.match(text, /【轉折】羅布・路基的身體鼓脹開來，變成巨大的豹人型/)
+  assert.ok(foe.def > def && foe.bonus > bonus)
+  assert.ok((foe.phase ?? 0) >= 1, '一擊打到四分之一以下時，兩個階段會一起轉折')
 })

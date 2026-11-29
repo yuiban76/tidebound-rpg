@@ -1,8 +1,10 @@
 // Inviting an NPC into the party, and asking one to leave. The dice and the party state live here, never in the narration.
+import { chapterSettled } from './chapters.ts'
+import { regardCheck } from '../world/regard.ts'
 import { fxOf, rankOf } from '../world/talents.ts'
 import { locations, npcs } from '../shared/protocol.ts'
 import type { NpcId } from '../shared/protocol.ts'
-import { islandAt, islands, islandStories } from '../world/sea.ts'
+import { islandAt, islands, islandStories, taskTitle } from '../world/sea.ts'
 import { queuePaper, setFlag } from '../world/flags.ts'
 import { companionIds, companionMaxHp, companionSlots, maxCrew, partyLevel, recruitBlock, recruitable, retryMinutes } from '../world/companions.ts'
 import { companionPlace, npcFacts, npcPlace, party } from '../world/village.ts'
@@ -31,8 +33,8 @@ export function recruitCompanion(world: World, actor: Member, npc: NpcId, roll: 
   if (world.combat?.place === c.place) return stop('戰鬥進行中，等結束後再邀請。')
 
   const unmet: string[] = []
-  if (profile.needsTask && world.islandTasks?.[profile.needsTask]?.stage !== 'done')
-    unmet.push('先完成「' + (islandStories[profile.needsTask]?.title ?? islands[profile.needsTask].name) + '」')
+  if (profile.needsTask && world.islandTasks?.[profile.needsTask]?.stage !== 'done' && !chapterSettled(world, profile.needsTask, true))
+    unmet.push('先完成「' + taskTitle(profile.needsTask) + '」')
   if (profile.minLevel && partyLevel(world) < profile.minLevel)
     unmet.push('隊伍最高等級要到 ' + profile.minLevel + '（目前 ' + partyLevel(world) + '）')
   if (unmet.length) return { text: say(npc, profile.refuse) + '\n（' + name + '還不會跟你們走，條件：' + unmet.join('、') + '。）', minutes: 3 }
@@ -41,7 +43,7 @@ export function recruitCompanion(world: World, actor: Member, npc: NpcId, roll: 
   const trusted = !!profile.trustTask && world.islandTasks?.[profile.trustTask]?.stage === 'done'
   // Someone the party has beaten before respects their strength.
   const beaten = !!world.defeated?.includes(npc)
-  const total = natural + stat(c, 'WIL') + rankOf(c, '說服') + fxOf(c, 'recruit') + (trusted ? 4 : 0) + (beaten ? 4 : 0)
+  const total = natural + stat(c, 'WIL') + rankOf(c, '說服') + fxOf(c, 'recruit') + (trusted ? 4 : 0) + (beaten ? 4 : 0) + regardCheck(world, npc)
   const success = natural === 20 || (natural !== 1 && total >= profile.dc)
   const check = '說服 D20 ' + natural + '，合計 ' + total + '／' + profile.dc + (trusted ? '（對方信任你們 +4）' : '') +
     (beaten ? '（被你們打倒過，服氣你們 +4）' : '') + '。'

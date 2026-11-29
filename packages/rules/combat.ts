@@ -1,5 +1,12 @@
 // General synchronous-round combat (spec §7): every NPC can be fought, sea encounters use the same rules.
 // The rules core rolls every die; the narrator only describes the committed result.
+import { settleChapterFight } from './chapters.ts'
+import { bountyNews, payReward, settleBoard } from './sea-life.ts'
+import { phasesOf } from '../world/phases-boss.ts'
+import { addDeed, addLegend, regardCheck } from '../world/regard.ts'
+import type { Legend } from '../world/regard.ts'
+import { crewOf } from '../world/crews.ts'
+import type { Faction } from '../world/foes.ts'
 import { locations, npcs } from '../shared/protocol.ts'
 import type { AttackStyle, NpcId } from '../shared/protocol.ts'
 import { npcFoe, tierNames, tierXp } from '../world/foes.ts'
@@ -167,7 +174,7 @@ function startFight(world: World, place: Character['place'], foes: Foe[]): Comba
 }
 
 /** A land fight against foes made up on the spot (a guard crew, a training fight). */
-export function beginFight(world: World, place: Character['place'], foes: Foe[], kind: Pick<Combat, 'gate' | 'hunt'>) {
+export function beginFight(world: World, place: Character['place'], foes: Foe[], kind: Pick<Combat, 'gate' | 'hunt' | 'reward' | 'board' | 'chapter'>) {
   Object.assign(startFight(world, place, foes), kind)
 }
 
@@ -197,6 +204,8 @@ export function resolveCombatAction(world: World, actor: Member, choice: CombatC
     const foes = [makeFoe(world, target as NpcId), ...band.npcs.map(npc => makeFoe(world, npc)), ...band.grunts]
     combat = startFight(world, c.place, foes)
     started = true
+    // Everyone named in the fight remembers who started it.
+    for (const foe of foes) if (foe.npc) addDeed(world, foe.npc, c.name + '一行人對' + npcs[target as NpcId] + '出手', -20, 'attacked', 40)
     rally = foes.length > 1 && band.crew ? band.crew.name + '全員迎戰！' + foes.slice(1).map(foe => foe.name).join('、') + '也加入了戰鬥。\n' : ''
   }
   if (!combat.participants.includes(actor.id)) {
@@ -346,10 +355,11 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
       if (foe.tier >= 4) { lines.push(foe.name + '對' + fighter.name + '的勸說不為所動。'); continue }
       const dc = 10 + foe.tier * 3
       const natural = roll(20)
-      const total = natural + stat(fighter, 'WIL') + rankOf(fighter, '說服') + (traitOf(fighter).negotiate ?? 0) + fxOf(fighter, 'negotiate')
+      // Someone who likes the party listens more readily; someone who hates them less.
+      const total = natural + stat(fighter, 'WIL') + rankOf(fighter, '說服') + (traitOf(fighter).negotiate ?? 0) + fxOf(fighter, 'negotiate') + (foe.npc ? regardCheck(world, foe.npc) : 0)
       const success = natural !== 1 && total >= dc
       lines.push(fighter.name + '勸' + foe.name + '住手：說服 D20 ' + natural + '，合計 ' + total + '／' + dc + '，' + (success ? foe.name + '收手了。' : '對方不肯罷休。'))
-      if (success) foe.surrendered = true
+      if (success) { foe.surrendered = true; if (foe.npc) addDeed(world, foe.npc, '被' + fighter.name + '勸住、收了手，沒有被打倒', 10, 'spared', 20) }
       else if (fxOf(fighter, 'shake')) { foe.shaken = Math.max(foe.shaken ?? 0, fxOf(fighter, 'shake')); lines.push(foe.name + '被' + fighter.name + '的氣勢嚇到，這回合命中 −' + foe.shaken + '。') }
       continue
     }
@@ -411,6 +421,7 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
     }
   }
   allyStrikes(world, combat, roll, lines)
+  turnPhases(combat, lines)
   if (!standing(combat).length) return victory(world, combat, lines, lastHit)
 
   // NPC turn: every foe still standing strikes a random fighter on the spot; a boss strikes once for each fighter facing it.
@@ -602,7 +613,11 @@ function victory(world: World, combat: Combat, lines: string[], lastHit: Map<str
   for (const foe of combat.foes) {
     if (['marine', 'government'].includes(foe.faction) && (foe.down || foe.surrendered)) {
       renown.marineHeat = Math.min(100, renown.marineHeat + 5 * (foe.tier + 1))
-      for (const m of winners) m.character!.bounty += Math.round((foe.tier + 1) ** 2 * 1_000_000 * pct(fxOf(m.character!, 'bountyPct')))
+      for (const m of winners) {
+        const before = m.character!.bounty
+        m.character!.bounty += Math.round((foe.tier + 1) ** 2 * 1_000_000 * pct(fxOf(m.character!, 'bountyPct')))
+        bountyNews(world, m.character!, before)
+      }
     }
     if (foe.faction === 'civilian') renown.islandRep[island] = (renown.islandRep[island] ?? 0) - 10
     if (['pirate', 'bandit', 'tyrant'].includes(foe.faction) && foe.down) renown.islandRep[island] = (renown.islandRep[island] ?? 0) + 5
@@ -644,6 +659,10 @@ function victory(world: World, combat: Combat, lines: string[], lastHit: Map<str
     for (const [item, count] of Object.entries(foe.items!)) holder.inventory[item] = (holder.inventory[item] ?? 0) + count
     lines.push(holder.name + '從' + foe.name + '身上拿到' + Object.entries(foe.items!).map(([item, count]) => item + (count > 1 ? ' × ' + count : '')).join('、') + '。')
   }
+  tellTheWorld(world, combat, beaten, winners)
+  if (combat.reward && winners.length) lines.push(...payReward(world, winners.map(m => m.character!), combat.reward, islandAt(combat.place)))
+  lines.push(...settleBoard(world, combat, winners.map(m => m.character!)))
+  lines.push(...settleChapterFight(world, combat, winners.length > 0))
   if (combat.gate && winners.length) {
     ;(world.gates ??= {})[combat.gate] = true
     lines.push('守關的「' + gateCrews[combat.gate].crew + '」被打倒了！往下一座島的航路打開了。')
@@ -661,6 +680,7 @@ function victory(world: World, combat: Combat, lines: string[], lastHit: Map<str
 function defeat(world: World, combat: Combat, lines: string[]): Result {
   delete world.combat
   drain(world, combat, lines)
+  lines.push(...settleChapterFight(world, combat, false))
   // Only fighters left lying on the spot can be robbed; everyone who retreated got away clean.
   const downed = party(world).filter(m => m.character!.place === combat.place && m.character!.hp <= 0)
   const robbers = combat.foes.some(foe => ['pirate', 'bandit'].includes(foe.faction) && !foe.down && !foe.surrendered)
@@ -814,4 +834,54 @@ function drain(world: World, combat: Combat, lines: string[]) {
 function luckyShare(winners: Member[]) {
   const lucky = winners.filter(m => fxOf(m.character!, 'beliPct') > 0).map(m => m.character!.name)
   return lucky.length ? lucky.join('、') + '的天賦讓自己多分到一些。' : ''
+}
+
+/** How each kind of person takes the news that the party beat someone of this faction. */
+const swayFor: Record<Faction, Legend['sway']> = {
+  pirate: { civilian: 12, marine: 6, government: 3, pirate: 8, bandit: 5 },
+  bandit: { civilian: 12, marine: 6, government: 4, pirate: 5, bandit: 4 },
+  tyrant: { civilian: 20, marine: 8, government: 4, pirate: 10, bandit: 6 },
+  marine: { marine: -25, government: -20, civilian: 2, pirate: 12, bandit: 10 },
+  government: { marine: -20, government: -25, civilian: 4, pirate: 12, bandit: 10 },
+  civilian: { civilian: -20, marine: -8, all: -10 },
+  beast: { all: 2 },
+}
+
+/** Who remembers this fight and what the world hears: the beaten and their crew, then the island, then (if it made the paper) everyone. */
+function tellTheWorld(world: World, combat: Combat, beaten: Foe[], winners: Member[]) {
+  if (!winners.length || combat.hunt || combat.sea) return
+  const names = winners.map(m => m.character!.name).join('、')
+  const island = islandAt(combat.place)
+  for (const foe of beaten.filter(foe => foe.npc)) {
+    const npc = foe.npc!
+    addDeed(world, npc, '被' + names + '一行人打倒', -25, 'beaten', 50)
+    for (const mate of crewOf(npc) ? [crewOf(npc)!.captain, ...crewOf(npc)!.members.map(member => member.npc)] : [])
+      if (mate !== npc) addDeed(world, mate, names + '一行人打倒了' + npcs[npc], -12, 'crew:' + npc, 24)
+    // A boss, a captain with a bounty or a Marine officer makes the paper; small fry stay island talk.
+    addLegend(world, island, names + '一行人在' + islands[island].name + '打倒了' + npcs[npc], swayFor[foe.faction], foe.tier >= 4 || !!foe.bounty)
+  }
+  for (const foe of combat.foes.filter(foe => foe.npc && foe.surrendered)) addLegend(world, island, names + '一行人在' + islands[island].name + '勸退了' + npcs[foe.npc!] + '，沒有下重手', { all: 3, civilian: 5 })
+  if (combat.gate) {
+    const gate = gateCrews[combat.gate]
+    addLegend(world, combat.gate, names + '一行人擊潰了守在' + islands[combat.gate].name + '港口的「' + gate.crew + '」', swayFor[gate.faction], true)
+  }
+}
+
+/** A boss that has fallen past half (then a quarter) of its HP turns the fight: new numbers, and a line that says how. */
+function turnPhases(combat: Combat, lines: string[]) {
+  for (const foe of standing(combat)) {
+    const phases = phasesOf(foe)
+    while ((foe.phase ?? 0) < phases.length && foe.hp <= foe.maxHp * phases[foe.phase ?? 0].at) {
+      const next = phases[foe.phase ?? 0]
+      foe.phase = (foe.phase ?? 0) + 1
+      foe.def += next.def ?? 0
+      foe.attack += next.attack ?? 0
+      foe.bonus += next.bonus ?? 0
+      foe.armor += next.armor ?? 0
+      if (next.strikes) foe.strikes = (foe.strikes ?? 1) + next.strikes
+      if (next.heal) foe.hp = Math.min(foe.maxHp, foe.hp + Math.round(foe.maxHp * next.heal))
+      if (next.haki) foe.haki = true
+      lines.push('【轉折】' + next.text.replaceAll('{name}', foe.name) + (next.heal ? foe.name + ' HP 回到 ' + foe.hp + '／' + foe.maxHp + '。' : ''))
+    }
+  }
 }

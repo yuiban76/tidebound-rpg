@@ -1,5 +1,8 @@
+import { chooseInChapter } from './chapters.ts'
+import { chooseSeaEvent, resolveBoard } from './sea-life.ts'
+import { addDeed, greetings, hearWords } from '../world/regard.ts'
 import { attributeLabels, locations, npcs, hakiSkills } from '../shared/protocol.ts'
-import type { CharacterInput, Intent, NpcId, Skill, HakiSkill } from '../shared/protocol.ts'
+import type { CharacterInput, Intent, NpcId, Skill, HakiSkill, TalkTone } from '../shared/protocol.ts'
 import { asksAboutBoatCrew, asksAboutShipPurchase, dialogueQuestion, directions, routeBetween } from '../world/explore.ts'
 import { forges, maxTier, tierCost, tierDamage, tierHit, tierLevel, tierOf, weaponLabel } from '../world/forge.ts'
 import { beli, scale, staScale } from '../world/scale.ts'
@@ -207,7 +210,7 @@ export function attackCheck(roll: Roll, stats: { attr: number, skill: number, de
 const isCombat = (intent: Intent): intent is CombatChoice =>
   ['attack', 'cannon', 'guard', 'flee', 'negotiate', 'useItem', 'conqueror'].includes(intent.kind)
 
-function converse(world: World, c: Character, npc: NpcId, raw: string, minute = world.minute): Result {
+function converse(world: World, c: Character, npc: NpcId, raw: string, minute = world.minute, tone?: TalkTone): Result {
   const place = npcPlace(world, npc)
   if (!place) return reject(npcs[npc] + '目前不在你能找到的地方。')
   if (place !== c.place) return islandAt(place) === islandAt(c.place)
@@ -217,13 +220,17 @@ function converse(world: World, c: Character, npc: NpcId, raw: string, minute = 
   const facts = npcFacts(world, npc)
   c.conversingWith = npc
   ;(world.memories[npc] ??= []).push(c.name + '在第 ' + minute + ' 分鐘交談：' + raw)
+  // A friendly chat now and then counts a little; a harsh one does not.
+  if (!tone || !['rude', 'insult', 'threat'].includes(tone)) addDeed(world, npc, '常和' + c.name + '聊天', 1, 'talk', 8)
+  // How the words land: kind ones warm them slowly, harsh ones cool them fast (world/regard.ts).
+  const felt = hearWords(world, npc, tone, c.name)
   const answer = asksAboutShipPurchase(raw) ? shipPurchaseInfo :
     asksAboutBoatCrew(raw) ? (boatCrewReplies[npc] ?? '那艘小艇上是誰，我不清楚。') : undefined
   if (answer) {
-    return { text: npcs[npc] + '說：「' + answer + '」', minutes: 3, spokeWith: npc, directReply: true }
+    return { text: npcs[npc] + '說：「' + answer + '」' + felt, minutes: 3, spokeWith: npc, directReply: true }
   }
-  if (dialogueQuestion(raw)) return { text: '你向' + npcs[npc] + '提問。', minutes: 3, spokeWith: npc }
-  return { text: npcs[npc] + '與你交談。' + facts, minutes: 3, spokeWith: npc }
+  if (dialogueQuestion(raw)) return { text: '你向' + npcs[npc] + '提問。' + felt, minutes: 3, spokeWith: npc }
+  return { text: npcs[npc] + '與你交談。' + facts + felt, minutes: 3, spokeWith: npc }
 }
 
 export function resolve(world: World, actor: Member, intent: Intent, raw: string, roll: Roll, connected: Set<string>): Result {
@@ -254,7 +261,9 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
       if (world.sailing?.ready.includes(actor.id)) world.sailing.ready = world.sailing.ready.filter(id => id !== actor.id)
       const through = route.slice(1, -1).map(id => locations[id])
       const minutes = route.slice(1).reduce((sum, place, index) => sum + walkMinutes(route[index], place), 0)
-      const arrival = (through.length ? '你經過' + through.join('、') + '，抵達' : '你抵達') + locations[c.place] + '。'
+      // People here who feel strongly about the party, and heard something new, come up on their own.
+      const met = greetings(world, npcsAt(world, c.place).filter(npc => !isDown(world, npc)))
+      const arrival = (through.length ? '你經過' + through.join('、') + '，抵達' : '你抵達') + locations[c.place] + '。' + (met.length ? '\n' + met.join('\n') : '')
       if (!intent.talkTo) return { text: arrival, minutes }
       const conversation = converse(world, c, intent.talkTo, raw, world.minute + minutes)
       return {
@@ -289,7 +298,7 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
         return { text: c.name + '成立了自己的船團！現在可以邀請夥伴加入。', announce: true, minutes: 1 }
       }
       return { text: c.name + '提議成立船團。請所有成員在「團隊決議」投票。', announce: true, proposeCrew: true }
-    case 'talk': return converse(world, c, intent.npc, raw)
+    case 'talk': return converse(world, c, intent.npc, raw, world.minute, intent.tone)
     case 'fruit': return chooseFruit(world, actor, intent.take, intent.fruit)
     case 'buyFruit': return buyFruit(world, actor, intent.fruit)
     case 'recruit': return recruitCompanion(world, actor, intent.npc, roll)
@@ -476,6 +485,9 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
     }
     case 'challenge': return challengeGate(world, actor)
     case 'hunt': return hunt(world, actor, roll)
+    // 「選擇 2」 answers the sea event waiting since landing, or else the island chapter's scene.
+    case 'seaChoice': return world.seaEvent ? chooseSeaEvent(world, actor, intent.option, roll) : chooseInChapter(world, actor, intent.option, roll)
+    case 'board': return resolveBoard(world, actor, intent.target)
     case 'gather': {
       if (!wildPlaces.includes(c.place)) return reject('這裡沒有東西可採集。山道、森林、叢林和海岸可以採草藥與木料。')
       const day = Math.floor(world.minute / 1440)

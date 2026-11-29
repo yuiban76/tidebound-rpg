@@ -968,7 +968,7 @@ test('時間線：等待讓原作事件依日期發生，NPC 移動並改變說�
   assert.ok(game.store.entries(code).some(entry => /西羅布村・西羅布村的黎明：黑貓海賊團還沒登陸就被識破/.test(entry.text)))
 })
 
-test('偉大航路：需記錄指針、單向航線、衝天海流要先抓南方鳥，危險海域加重船損', async t => {
+test('偉大航路：需記錄指針、單向航線、衝天海流要先走完加亞島的章節，危險海域加重船損', async t => {
   const { game, code, ids } = await withGame(t)
   ready(game, code, ids)
   await game.start(code)
@@ -990,7 +990,7 @@ test('偉大航路：需記錄指針、單向航線、衝天海流要先抓南�
   jaya.ship!.port = 'mockPort'
   jaya.members[0].character!.place = 'mockPort'
   game.store.save(jaya)
-  assert.match(await play('出海前往空島'), /要先完成「南方鳥」/)
+  assert.match(await play('出海前往空島'), /要先完成「嘲笑夢想的城鎮」/)
 })
 
 test('高難度委託有等級與日期門檻；推進城大脫獄照原作：艾斯已被押走，放出甚平等人後頂上戰爭照常發生', async t => {

@@ -43,9 +43,9 @@ const roles: Record<Role, { blows: number, share: number, die: number, lift: num
   civilian: { blows: .9, share: .03, die: 4, lift: -6 },
   grunt: { blows: 1.3, share: .07, die: 4, lift: 0 },
   officer: { blows: 1.6, share: .06, die: 6, lift: 1 },
-  captain: { blows: 3.4, share: .09, die: 8, lift: 2 },
+  captain: { blows: 3, share: .085, die: 8, lift: 2 },
   // The story's strongest (Warlords, admirals, Emperors' commanders and up): a fight on their own.
-  boss: { blows: 7, share: .12, die: 10, lift: 3 },
+  boss: { blows: 5.5, share: .1, die: 10, lift: 3 },
 }
 /**
  * Numbers for a foe of this level. A fair character of the level hits it on about 9+ and is hit back on about 10+;

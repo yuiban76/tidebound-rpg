@@ -6,6 +6,9 @@ import { allocatePoint, guideFor, makeCharacter, needsReview, resolve, trainSkil
 import { learnTalents, refundTalent, resetTalents } from '../../packages/rules/talents.ts'
 import { raiseCaps } from '../../packages/rules/gates.ts'
 import { ownedTalents, talentNodes } from '../../packages/world/talents.ts'
+import { regardView } from '../../packages/world/regard.ts'
+import { seaEvents } from '../../packages/world/sea-life.ts'
+import { chapterContext } from '../../packages/rules/chapters.ts'
 import { addressedNpc, asksAboutShipPurchase, dialogueQuestion, familiarIntent, sceneQuestion } from '../../packages/world/explore.ts'
 import { effectLabels, npcFacts, npcPlace, npcRole, npcsAt, opening, party, paths, people, selfMade } from '../../packages/world/village.ts'
 import { advanceTimeline } from '../../packages/world/timeline.ts'
@@ -555,6 +558,9 @@ export class Game {
               memory: (world.memories[key] ?? []).slice(-3),
             }
           : {}),
+        // How they feel about the party and why (world/regard.ts): always for the one spoken to, otherwise only when it shows.
+        ...(view => intent?.kind === 'talk' && intent.npc === key || Math.abs(view.score) >= 20 || view.remembers ? { regard: view } : {})(
+          regardView(world, key, intent?.kind === 'talk' && intent.npc === key)),
       }
     })
     const island = islands[islandAt(c.place)].places
@@ -575,6 +581,8 @@ export class Game {
       ...sagaContext(world, c.place),
       combat: world.combat && { foes: world.combat.foes.map(foe => ({ name: foe.name, hp: foe.hp, maxHp: foe.maxHp, down: !!foe.down })), atSea: !!world.combat.sea },
       speaker: intent?.kind === 'talk' ? npcs[intent.npc] : undefined,
+      // How the player's words landed, so the answer reacts to it.
+      ...(intent?.kind === 'talk' && intent.tone && { tone: ({ kind: '感謝或關心', praise: '真心稱讚', help: '提議幫忙', apology: '道歉', flatter: '奉承', rude: '沒禮貌、嘲笑', insult: '侮辱', threat: '威脅' } as const)[intent.tone] }),
       // Who the player is facing, so 「來對戰阿」 without a name means this person.
       talkingWith: forNarration ? undefined : (npc => npc && { id: npc, name: npcs[npc] })(this.interlocutor(world, actor)),
       party: party(world).map(m => m.character!.name),
@@ -588,6 +596,12 @@ export class Game {
       rumors: (world.news ?? []).filter(item => (item.kind === 'rumor' || item.kind === 'warning') && item.island === islandAt(c.place) && item.event && !world.timeline?.[item.event])
         .slice(-3).map(item => item.text),
       chronicle: world.chronicle ?? [],
+      // A sea event waiting for the crew's choice: the classifier maps 「救他上來」 to the option it means.
+      ...(world.seaEvent && (event => event && { seaEvent: { text: event.text, options: event.options.map((o, i) => (i + 1) + '. ' + o.label) } })(seaEvents.find(e => e.id === world.seaEvent!.id))),
+      // The island chapter's scene waiting for the party: the classifier maps a described choice to its number.
+      ...(chapterContext(world, islandAt(c.place)) && { chapter: chapterContext(world, islandAt(c.place)) }),
+      // What the world says about the party lately; passers-by may bring it up.
+      legend: (world.legend ?? []).slice(-3).map(item => item.text),
     }
   }
   private kick(code: string) {
@@ -666,7 +680,7 @@ export class Game {
       // and a fight gets one narration when it ends instead of one per round.
       const fightGoesOn = ['attack', 'cannon', 'guard', 'flee', 'negotiate', 'useItem', 'conqueror'].includes(intent.kind) && !!world.combat
       const narrate = !result.rejected && !result.directReply && !fightGoesOn &&
-        !['sail', 'ship', 'cannon', 'islandTask', 'give', 'equip', 'wait', 'recruit', 'dismiss', 'handover', 'fruit', 'passFruit', 'buyFruit', 'upgrade', 'use', 'rest', 'meal', 'useItem'].includes(intent.kind) &&
+        !['sail', 'ship', 'cannon', 'islandTask', 'give', 'equip', 'wait', 'recruit', 'dismiss', 'handover', 'fruit', 'passFruit', 'buyFruit', 'upgrade', 'board', 'use', 'rest', 'meal', 'useItem'].includes(intent.kind) &&
         (!!result.spokeWith || !['move', 'meal', 'crew'].includes(shortcut?.kind ?? ''))
       const narrationContext = intent.kind === 'move' && result.spokeWith
         ? this.context(world, actorAt(world), { kind: 'talk', npc: result.spokeWith }, true) : before

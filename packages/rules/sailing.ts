@@ -1,9 +1,13 @@
+import { chapters } from '../world/chapters.ts'
+import { chapterNews, chapterSettled } from './chapters.ts'
+import { huntedAtSea, offerSeaEvent } from './sea-life.ts'
+import { addDeed, addLegend } from '../world/regard.ts'
 import { gateBlock } from '../world/gates.ts'
 import { raiseCaps } from './gates.ts'
 import { bestFx, fxOf, pct, rankOf } from '../world/talents.ts'
 import { locations, npcs } from '../shared/protocol.ts'
 import type { Intent, IslandId } from '../shared/protocol.ts'
-import { ballotCount, boatYard, islandAt, islands, islandStories, paceNames, routesFrom, sameRoute, selectedRoute, shipPurchaseInfo } from '../world/sea.ts'
+import { ballotCount, boatYard, islandAt, islands, islandStories, taskTitle, paceNames, routesFrom, sameRoute, selectedRoute, shipPurchaseInfo } from '../world/sea.ts'
 import type { RouteChoice } from '../world/sea.ts'
 import { crippled, modelOf, partLevel, shipName, shipSpeed, shipValue, shipWear, shipwright, yardAt } from '../world/ships.ts'
 import { party } from '../world/village.ts'
@@ -146,8 +150,8 @@ export function resolveSailing(world: World, actor: Member, intent: SeaIntent, r
   // Spec §9: the Grand Line follows the Log Pose, not a free menu of islands.
   if (route.logPose && !party(world).some(m => m.character!.inventory['記錄指針']))
     return stop('偉大航路的磁場會讓普通羅盤失靈，隊伍裡必須有人帶著記錄指針才能出航。羅格鎮的一本松武器店有賣。')
-  if (route.needsTask && world.islandTasks?.[route.needsTask]?.stage !== 'done')
-    return stop('這條航線要先完成「' + islandStories[route.needsTask]?.title + '」才能出發。')
+  if (route.needsTask && world.islandTasks?.[route.needsTask]?.stage !== 'done' && !chapterSettled(world, route.needsTask))
+    return stop('這條航線要先完成「' + taskTitle(route.needsTask) + '」才能出發。')
   const guarded = gateBlock(world, from, option.to)
   if (guarded) return stop(guarded)
   if (route.needsCoating && !ship.coated)
@@ -171,7 +175,9 @@ export function resolveSailing(world: World, actor: Member, intent: SeaIntent, r
   delete world.sailing
   // Spec §9: sea events include pirates, Marines and Sea Kings. The fight interrupts the voyage until it ends.
   // A navigator reads the weather and the currents like an extra lookout.
-  const encounter = world.calmSeas ? undefined : rollSeaEncounter(roll, route, partLevel(ship, 'lookout') + (withJob(party(world), 'navigator') ? 1 : 0) + bestFx(party(world).map(m => m.character!), 'lookout'),
+  // A wanted crew is hunted first; otherwise the sea decides.
+  delete world.seaEvent
+  const encounter = world.calmSeas ? undefined : huntedAtSea(world, roll) ?? rollSeaEncounter(roll, route, partLevel(ship, 'lookout') + (withJob(party(world), 'navigator') ? 1 : 0) + bestFx(party(world).map(m => m.character!), 'lookout'),
     Math.round(party(world).reduce((sum, m) => sum + m.character!.level, 0) / party(world).length))
   if (encounter) {
     startSeaFight(world, encounter.foes, voyage)
@@ -218,7 +224,7 @@ export function finishVoyage(world: World, voyage: PendingVoyage): { text: strin
       (companionIds(world).length ? '\n隨船夥伴：' + companionIds(world).map(npc => npcs[npc]).join('、') + '也一起上岸。' : '') +
       (islandStories[voyage.to] && !['done', 'closed'].includes(world.islandTasks?.[voyage.to]?.stage ?? '')
         ? '\n島上消息：' + islandStories[voyage.to]!.title + '。可找' + npcs[islandStories[voyage.to]!.guide] + '。' : '') +
-      discoveries.filter(Boolean).map(text => '\n' + text).join('') + lifted.map(text => '\n' + text).join(''),
+      discoveries.filter(Boolean).map(text => '\n' + text).join('') + lifted.map(text => '\n' + text).join('') + offerSeaEvent(world, voyage.to),
     minutes: voyage.minutes,
   }
 }
@@ -228,6 +234,7 @@ export function resolveIslandTask(world: World, actor: Member, intent: TaskInten
   const island = islandAt(c.place)
   const story = islandStories[island]
   if (!story) return stop('這座島目前沒有可以接的委託。')
+  if (chapters[island]) return stop(islands[island].name + '的故事改成了章節，有好幾個選擇和結局：看地圖分頁的「' + chapters[island]!.title + '」卡片，或輸入「選擇 1」。')
   const task = world.islandTasks?.[island]
   if (task?.stage === 'done') return stop('這項島上事件已處理完畢。')
   if (task?.stage === 'closed') return stop('「' + story.title + '」已經落幕，這件事由別人了結了。')
@@ -268,6 +275,9 @@ export function resolveIslandTask(world: World, actor: Member, intent: TaskInten
   }
   if (task.stage !== 'found' || c.place !== story.meeting) return stop('先完成上一步，再回' + locations[story.meeting] + '交付。')
   task.stage = 'done'
+  const helpers = party(world).filter(m => islandAt(m.character!.place) === island).map(m => m.character!.name).join('、')
+  addDeed(world, story.guide, helpers + '一行人幫' + npcs[story.guide] + '解決了「' + story.title + '」', 30, 'quest:' + island, 30)
+  addLegend(world, island, helpers + '一行人在' + islands[island].name + '解決了「' + story.title + '」', { civilian: 18, all: 6 }, true)
   const reward = Math.round(story.reward * pct(fxOf(c, 'beliPct')))
   c.money += reward
   if (world.ship) world.ship.wood += 2

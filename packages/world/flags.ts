@@ -27,9 +27,10 @@ export function hasFlag(world: FlagWorld, expr: string): boolean {
 /** Every condition must hold; no conditions at all never matches (an outcome needs a reason). */
 export const flagsHold = (world: FlagWorld, when?: string[]) => !!when?.length && when.every(expr => hasFlag(world, expr))
 
-/** Remembers something the players did. The first time wins, so the minute is when it first happened. */
+/** Remembers something the players did. The first time wins, so the minute is when it first happened
+ * (at least 1: a flag set in the very first minute must still read as set). */
 export function setFlag(world: Pick<World, 'flags' | 'minute'>, flag: string) {
-  ;(world.flags ??= {})[flag] ??= world.minute
+  ;(world.flags ??= {})[flag] ??= Math.max(1, world.minute)
 }
 
 /** Puts a headline in the queue for the next morning paper that is due at or after `due`. */

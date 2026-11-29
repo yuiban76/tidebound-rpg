@@ -81,11 +81,15 @@ export type ShipModel = (typeof shipModels)[number]
 export const shipParts = ['armor', 'sail', 'cannon', 'lookout', 'cabin'] as const
 export type ShipPart = (typeof shipParts)[number]
 export const freeDifficulties = ['easy', 'normal', 'hard', 'extreme'] as const
+/** How the player's words to someone land: thanks or care, praise, an offer of help, an apology, flattery, mockery, insult, a threat. */
+export const talkTones = ['kind', 'praise', 'help', 'apology', 'flatter', 'rude', 'insult', 'threat'] as const
+export type TalkTone = (typeof talkTones)[number]
 export const intentSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('move'), to: z.enum(locationIds), talkTo: z.enum(npcIds).optional() }),
   z.strictObject({ kind: z.literal('guide') }),
   z.strictObject({ kind: z.literal('location') }),
-  z.strictObject({ kind: z.literal('talk'), npc: z.enum(npcIds) }),
+  // tone: how the player's words land on the one spoken to (world/regard.ts turns it into a change of heart).
+  z.strictObject({ kind: z.literal('talk'), npc: z.enum(npcIds), tone: z.enum(talkTones).optional() }),
   z.strictObject({ kind: z.literal('meal'), dish: z.enum(['bread', 'rice']) }),
   z.strictObject({ kind: z.literal('crew') }),
   // An NPC joins the party (or leaves it). Only the rules core can make this true; a spoken "yes" in the story is not enough.
@@ -128,6 +132,9 @@ export const intentSchema = z.discriminatedUnion('kind', [
   // Fight the crew that guards this island (needed to sail on), or pick a training fight anywhere on an island.
   z.strictObject({ kind: z.literal('challenge') }),
   z.strictObject({ kind: z.literal('hunt') }),
+  // Answer the sea event waiting since landing (1, 2 or 3), or read / take a wanted person off the port's bounty board.
+  z.strictObject({ kind: z.literal('seaChoice'), option: z.number().int().min(1).max(3) }),
+  z.strictObject({ kind: z.literal('board'), target: z.string().trim().min(1).max(24).optional() }),
   z.strictObject({ kind: z.literal('goal'), goal: z.string().trim().min(1).max(40) }),
   z.strictObject({ kind: z.literal('train') }),
   z.strictObject({ kind: z.literal('war'), side: z.enum(['whitebeard', 'marine', 'none']).optional(), goal: z.string().trim().min(1).max(40).optional() }),

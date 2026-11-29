@@ -38,6 +38,8 @@ export type Foe = {
   bounty?: number, loot: number, items?: Record<string, number>
   /** Strikes a round (a story boss facing several fighters strikes once for each). */
   strikes?: number
+  /** How many of its phases (world/phases-boss.ts) it has gone through. */
+  phase?: number
   /** XP each winner gets, paid in full every time (training fights and guard crews); otherwise it comes from the tier. */
   xp?: number
   /** The level this foe was built for (training fights and guard crews). */

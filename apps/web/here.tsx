@@ -3,6 +3,7 @@ import { locations, npcs } from '../../packages/shared/protocol.ts'
 import { isCompanion } from '../../packages/world/companions.ts'
 import { npcRole, npcsAt } from '../../packages/world/village.ts'
 import { groupPeople, searchFrom } from './people.ts'
+import { regardView } from '../../packages/world/regard.ts'
 import type { Person } from './people.ts'
 import { Avatar, Card, meIn } from './side.tsx'
 import type { PanelProps } from './side.tsx'
@@ -14,7 +15,11 @@ export function HerePanel({ world, player, suggest }: PanelProps) {
   const [folded, setFolded] = useState<Set<string>>(() => new Set())
   const people: Person[] = npcsAt(world, place).map(npc => {
     const mate = isCompanion(world, npc)
-    return { npc, name: npcs[npc], role: mate ? '同行夥伴' : npcRole(world, npc), mate }
+    const view = regardView(world, npc, true)
+    const feeling = !mate && (view.attitude !== '中立' || view.remembers || view.heard)
+      ? { label: view.attitude, score: view.score, why: [...view.remembers ?? [], ...(view.heard ?? []).map(text => '聽說：' + text.replace(/^【[^】]*】/, ''))] }
+      : undefined
+    return { npc, name: npcs[npc], role: mate ? '同行夥伴' : npcRole(world, npc), mate, ...(feeling && { feeling }) }
   })
   const groups = groupPeople(people)
   const wanted = query.trim()
@@ -28,9 +33,11 @@ export function HerePanel({ world, player, suggest }: PanelProps) {
     return next
   })
   // Under a crew's heading, 「白鬍子海賊團第一隊隊長」 reads as 「第一隊隊長」.
-  const list = (some: Person[], heading = '') => <ul className="people">{some.map(({ npc, name, role, mate }) =>
-    <li key={npc}><button type="button" className="person" data-mate={mate || undefined} title={name + '：' + role} onClick={() => suggest('找' + name + '聊聊')}>
-      <Avatar name={name}/><span><strong>{name}</strong><small>{heading && role.startsWith(heading) && role.length > heading.length ? role.slice(heading.length) : role}</small></span></button></li>)}</ul>
+  const list = (some: Person[], heading = '') => <ul className="people">{some.map(({ npc, name, role, mate, feeling }) =>
+    <li key={npc}><button type="button" className="person" data-mate={mate || undefined}
+      title={name + '：' + role + (feeling ? '\n對你們：' + feeling.label + (feeling.why.length ? '\n' + feeling.why.join('\n') : '') : '')} onClick={() => suggest('找' + name + '聊聊')}>
+      <Avatar name={name}/><span><strong>{name}{feeling && <em className="feeling" data-score={feeling.score >= 20 ? 'warm' : feeling.score <= -20 ? 'cold' : 'plain'}>{feeling.label}</em>}</strong>
+        <small>{heading && role.startsWith(heading) && role.length > heading.length ? role.slice(heading.length) : role}</small></span></button></li>)}</ul>
 
   return <Card title="這裡的人" meta={<>{locations[place]}{people.length > 0 && <span className="count-chip">{people.length} 人</span>}</>}>
     {!people.length && <p className="hint">這裡沒有可以說話的人。</p>}

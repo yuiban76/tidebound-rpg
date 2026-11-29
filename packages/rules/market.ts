@@ -1,4 +1,5 @@
 // Buying, selling, cashing bounty slips and using supplies (data in world/market.ts).
+import { addDeed, regardPrice } from '../world/regard.ts'
 import { locations, npcs } from '../shared/protocol.ts'
 import type { NpcId } from '../shared/protocol.ts'
 import { tierLevel, weaponLabel } from '../world/forge.ts'
@@ -48,7 +49,9 @@ export function buyWare(world: World, actor: Member, name: string) {
       world.stock[good] ??= item.initial
       if (!world.stock[good]) return reject(item.label + '已售完。')
     }
-    const price = Math.round(priceFor(world, island, fromTrader, item.price) * pct(fxOf(c, 'shopPct')))
+    const feeling = fromTrader ? regardPrice(world, fromTrader) : 1
+    if (feeling === 'refuse') return reject(npcs[fromTrader!] + '冷冷地看著你們：「我不做你們的生意。」')
+    const price = Math.round(priceFor(world, island, fromTrader, item.price) * pct(fxOf(c, 'shopPct')) * feeling)
     if (c.money < price) return reject(item.label + '要 ' + beli(price) + '，你只有 ' + beli(c.money) + '。')
     if (!fromTrader) world.stock[good]--
     c.money -= price
@@ -66,7 +69,9 @@ export function buyWare(world: World, actor: Member, name: string) {
   const refused = refuses(trader, c, ware.lawful)
   if (refused) return reject(refused)
   if (ware.kind === 'weapon' && c.level < tierLevel[ware.tier!]) return reject(ware.label + '要等級 ' + tierLevel[ware.tier!] + ' 才駕馭得了，你目前是 ' + c.level + '。')
-  const price = Math.round(priceFor(world, island, trader, ware.price) * pct(fxOf(c, 'shopPct')))
+  const feeling = regardPrice(world, trader)
+  if (feeling === 'refuse') return reject(npcs[trader] + '冷冷地看著你們：「我不做你們的生意。」')
+  const price = Math.round(priceFor(world, island, trader, ware.price) * pct(fxOf(c, 'shopPct')) * feeling)
   if (c.money < price) return reject(ware.label + '要 ' + beli(price) + '，你只有 ' + beli(c.money) + '。')
   c.money -= price
   let note = ''
@@ -78,6 +83,7 @@ export function buyWare(world: World, actor: Member, name: string) {
     if (c.weapon === 'fist' || c.weapon === ware.weapon) { c.weapon = ware.weapon!; note = '你改用' + weaponLabel(c, weaponNames[c.weapon]) + '。' }
     else note = '可輸入「改用' + base + '」換武器。'
   } else c.inventory[ware.label] = (c.inventory[ware.label] ?? 0) + 1
+  addDeed(world, trader, c.name + '常來光顧', 2, 'customer', 12)
   return { text: npcs[trader] + '把' + ware.label + '交給你。購入' + ware.label + '，支出 ' + beli(price) + '。' + ware.text + '。' + note, minutes: 3 }
 }
 

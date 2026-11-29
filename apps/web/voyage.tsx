@@ -9,8 +9,11 @@ import { levelCaps, seaNames } from '../../packages/world/growth.ts'
 import { bossDefeats } from '../../packages/world/canon.ts'
 import { crews } from '../../packages/world/crews.ts'
 import { capOf } from '../../packages/rules/engine.ts'
+import { boardTargets } from '../../packages/rules/sea-life.ts'
+import { chapterHere, choiceBlock, difficulty, markName, opensText } from '../../packages/rules/chapters.ts'
+import { seaEvents } from '../../packages/world/sea-life.ts'
 import type { NpcId } from '../../packages/shared/protocol.ts'
-import { Bar, Card, meIn, Pill } from './side.tsx'
+import { Bar, Card, meIn, More, Pill } from './side.tsx'
 import type { PanelProps } from './side.tsx'
 
 /** Where the ship lies, every course open from there, and everything needed before setting sail. */
@@ -91,7 +94,8 @@ export function IslandAdventure({ world, player, suggest }: PanelProps) {
   const current = meIn(world, player).place
   const island = islandAt(current)
   const story = islandStories[island]
-  if (!story) return null
+  // Islands told as a chapter show the chapter card instead.
+  if (!story || chapterHere(world, island)) return null
   const stage = world.islandTasks?.[island]?.stage
   const step = stage === 'active' ? 1 : stage === 'found' ? 2 : 0
   const settled = stage === 'done' || stage === 'closed'
@@ -145,13 +149,83 @@ export function GatePanel({ world, player, suggest }: PanelProps) {
 /** 「四處找架打」: training fights against foes of the party's level, and the level cap of the sea. */
 export function TrainingPanel({ world, player, suggest }: PanelProps) {
   const c = meIn(world, player)
-  const sea = seaOf(islandAt(c.place))
+  // The further of the sea reached and the sea the party is in (a save can be ahead of its record).
+  const here = seaOf(islandAt(c.place))
+  const sea = world.frontier && ['east', 'paradise', 'newWorld'].indexOf(world.frontier) > ['east', 'paradise', 'newWorld'].indexOf(here) ? world.frontier : here
   const cap = capOf(c)
   const capped = c.level >= cap
   return <Card title="練等" meta={<Pill tone={capped ? 'gold' : undefined}>上限 {cap} 級</Pill>}>
     <p>四處找架打：遇到和隊伍等級相當的對手，打贏拿經驗值和貝里，有時還會撿到繃帶、帶骨肉或傷藥。重複打也不會變少。</p>
-    <p className="hint">{capped ? '你已經到' + seaNames[world.frontier ?? sea] + '的等級上限，經驗值會先存著，到下一片海時一次升上去。'
-      : '目前在' + seaNames[world.frontier ?? sea] + '，等級上限 ' + cap + '。東海 ' + levelCaps.east + '、偉大航路前半段 ' + levelCaps.paradise + '、新世界 ' + levelCaps.newWorld + '。'}</p>
+    <p className="hint">{capped ? '你已經到' + seaNames[sea] + '的等級上限，經驗值會先存著，到下一片海時一次升上去。'
+      : '目前在' + seaNames[sea] + '，等級上限 ' + cap + '。東海 ' + levelCaps.east + '、偉大航路前半段 ' + levelCaps.paradise + '、新世界 ' + levelCaps.newWorld + '。'}</p>
     <button type="button" className="light" disabled={!!world.combat || c.hp <= 0} onClick={() => suggest('四處找架打')}>四處找架打</button>
+  </Card>
+}
+
+/** Something that happened on the way, waiting for the crew's choice since they landed. */
+export function SeaEventPanel({ world, player, suggest }: PanelProps) {
+  const pending = world.seaEvent
+  const c = meIn(world, player)
+  const event = pending && seaEvents.find(item => item.id === pending.id)
+  if (!pending || !event || islandAt(c.place) !== pending.island) return null
+  return <Card title="航海途中" tone="gold" meta={<Pill tone="gold">等你們決定</Pill>}>
+    <p>{event.text}</p>
+    <div className="sea-choices">{event.options.map((option, i) =>
+      <button key={option.label} type="button" className="light" disabled={!!world.combat} onClick={() => suggest('選擇 ' + (i + 1))}>
+        <strong>{i + 1}. {option.label}</strong>
+        <small>{option.fight ? '會打一場' : option.check ? '要擲骰：' + (option.check.skill ?? '屬性') + '，難度 ' + option.check.dc : '不用擲骰'}</small>
+      </button>)}</div>
+  </Card>
+}
+
+/** The port's bounty board: today's wanted people, what they did, the reward, and any condition. */
+export function BoardPanel({ world, player, suggest }: PanelProps) {
+  const c = meIn(world, player)
+  const island = islandAt(c.place)
+  if (islands[island].port !== c.place) return null
+  const targets = boardTargets(world, island)
+  return <Card title="賞金任務板" meta={targets.length + ' 張懸賞'}>
+    {!targets.length && <p className="hint">今天的懸賞都被領走了，明天會貼新的。</p>}
+    {targets.length > 0 && <ul className="board">{targets.map(target => <li key={target.id}>
+      <span><strong>{target.name}</strong><small>{target.level} 級・{target.crime}</small>
+        <small className="board-reward">賞金 {target.reward.toLocaleString('en-US')} 貝里{target.rule === 'alive' ? '・要活捉（用交涉逼他收手）' : target.rule === 'night' ? '・只在晚上 18:00～06:00 出沒' : ''}</small></span>
+      <button type="button" className="light" disabled={!!world.combat} onClick={() => suggest('接下懸賞 ' + target.name)}>接下</button>
+    </li>)}</ul>}
+  </Card>
+}
+
+/** An island's chapter: the scene the party is at, its choices (how, how hard, what helps), what they found, and the ending. */
+export function ChapterPanel({ world, player, suggest }: PanelProps) {
+  const c = meIn(world, player)
+  const island = islandAt(c.place)
+  const here = chapterHere(world, island)
+  if (!here) return null
+  const { chapter, state, scene } = here
+  const marks = state?.marks ?? []
+  const ending = state?.ending ? chapter.endings[state.ending] : undefined
+  const step = Object.keys(chapter.scenes).indexOf(state?.scene ?? chapter.start) + 1
+  const quiet = !!ending || here.closed || here.done || !!here.waiting
+  return <Card title={chapter.title} tone={quiet ? 'quiet' : 'gold'}
+    meta={<Pill tone={ending || here.done ? 'on' : quiet ? undefined : 'gold'}>{ending ? '結局：' + ending.title : here.closed ? '已落幕' : here.done ? '已完成' : here.waiting ? '尚未開始' : '章節 ' + step + '／' + Object.keys(chapter.scenes).length}</Pill>}>
+    {here.closed && <p className="hint">你們來晚了，這件事已經由別人了結了。</p>}
+    {here.done && <p className="hint">這座島的事，你們已經辦完了。</p>}
+    {here.waiting && <p className="hint">島上現在還很平靜。{opensText(here.waiting)}以後，事情才會開始。</p>}
+    {ending && <><p>{ending.text}</p>{(state?.log.length ?? 0) > 0 && <More label="你們走過的路"><ol className="chapter-log">{state!.log.map((line, i) => <li key={i}>{line}</li>)}</ol></More>}</>}
+    {scene && <>
+      <p className="chapter-scene"><strong>{scene.title}</strong>・{locations[scene.place]}</p>
+      <p>{scene.text}</p>
+      {marks.length > 0 && <p className="chapter-marks">{marks.map(mark => <span key={mark}>{markName(chapter, mark)}</span>)}</p>}
+      {c.place !== scene.place
+        ? <button type="button" className="light" onClick={() => suggest('前往' + locations[scene.place])}>前往{locations[scene.place]}</button>
+        : <div className="sea-choices">{scene.choices.map((choice, i) => {
+          const block = choiceBlock(world, c, choice, chapter, state)
+          const dc = choice.check ? difficulty(choice, marks) : 0
+          return <button key={choice.label} type="button" className="light" disabled={!!world.combat || !!block} onClick={() => suggest('選擇 ' + (i + 1))}>
+            <strong><em className="how" data-how={choice.how}>{choice.how}</em>{i + 1}. {choice.label}</strong>
+            <small>{block ?? (choice.fight ? '會打一場' + (choice.fight.npc ? '：' + npcs[choice.fight.npc] : '') : choice.check ? '難度 ' + dc + (dc < choice.check.dc ? '（線索讓它變容易了，原本 ' + choice.check.dc + '）' : '') : '不用擲骰')}
+              {choice.cost ? '・要 ' + choice.cost.toLocaleString('en-US') + ' 貝里' : ''}</small>
+          </button>
+        })}</div>}
+    </>}
   </Card>
 }

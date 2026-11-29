@@ -251,3 +251,32 @@
 .story-crews li { display: grid; }
 .story-crews li small { color: var(--muted); font-size: .8rem; line-height: 1.4; }
 .story-crews li[data-down] strong { text-decoration: line-through; color: var(--muted); }
+
+/* How each person feels about the party (world/regard.ts), next to their name */
+.person .feeling { display: inline-block; margin-left: .35rem; padding: 0 .4rem; border-radius: 999px; font-size: .7rem; font-style: normal; font-weight: 700; line-height: 1.5; vertical-align: .1em; }
+.person .feeling[data-score='warm'] { background: #e1f1e4; color: #24633a; }
+.person .feeling[data-score='cold'] { background: #f7e0da; color: #8a2f1c; }
+.person .feeling[data-score='plain'] { background: #eceff0; color: #4d5c61; }
+
+/* Sea events waiting for a choice, and the port's bounty board */
+.sea-choices { display: grid; gap: .4rem; margin-top: .6rem; }
+.sea-choices button { display: grid; justify-items: start; gap: .1rem; text-align: left; padding: .45rem .7rem; }
+.sea-choices small { font-weight: 400; color: var(--muted); font-size: .78rem; }
+.board { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.board li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .55rem; border: 1px solid #e0d2b0; border-radius: 6px; background: #fdf8ea; }
+.board li span { display: grid; min-width: 0; }
+.board small { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.board .board-reward { color: #7a5a12; font-weight: 700; }
+.board button { flex-shrink: 0; }
+
+/* Island chapters */
+.chapter-scene { margin: 0; color: #7a5a12; font-size: .9rem; }
+.chapter-marks { display: flex; flex-wrap: wrap; gap: .3rem; }
+.chapter-marks span { padding: .05rem .5rem; border: 1px solid #c9a253; border-radius: 999px; background: #fff7df; font-size: .78rem; font-weight: 700; color: #6d4f1c; }
+.sea-choices .how { display: inline-block; margin-right: .4rem; padding: 0 .4rem; border-radius: 4px; font-size: .72rem; font-style: normal; color: #fff; background: #5c7880; vertical-align: .1em; }
+.sea-choices .how[data-how='戰鬥'] { background: #a8452c; }
+.sea-choices .how[data-how='潛入'] { background: #4a4f75; }
+.sea-choices .how[data-how='說服'] { background: #2f7a5a; }
+.sea-choices .how[data-how='交易'] { background: #9a7317; }
+.sea-choices .how[data-how='調查'] { background: #2f6585; }
+.chapter-log { margin: .3rem 0 0; padding-left: 1.2rem; font-size: .86rem; color: var(--muted); }

@@ -15,6 +15,7 @@ import { newWorld, normalizeWorld, npcPlace, npcRole } from '../packages/world/v
 import type { Member, World } from '../packages/world/village.ts'
 import { sagaFlag, water7Saga } from '../packages/world/water7.ts'
 import { character } from './fixtures.ts'
+import { chapterHere } from '../packages/rules/chapters.ts'
 
 const dice = (...script: number[]) => (sides: number) => Math.min(sides, script.length ? script.shift()! : sides)
 const online = new Set(['host'])
@@ -106,14 +107,19 @@ test('交出密令、揭穿 CP9，宅邸之夜就會改寫；勸住騙人布，�
   assert.equal(calm.world.timeline?.w7Usopp, 'changed')
 })
 
-test('市長遇襲的委託要到冰山真的遇襲才接得到，宅邸之夜後就落幕', () => {
-  const early = scene('iceburgMansion', 26, 12)
-  assert.match(act(early.world, early.member, { kind: 'islandTask', step: 'accept' }).text, /目前還沒有相關的動靜/)
-  const { world, member } = scene('iceburgMansion', 46, 8)
-  assert.equal(npcPlace(world, 'iceburg'), 'iceburgMansion')
-  assert.match(act(world, member, { kind: 'islandTask', step: 'accept' }).text, /昨夜遇襲/)
+test('七水之都改成章節：草帽一夥到了才開始，原作在宅邸之夜了結後才來就落幕了；已經開始的會繼續演完', () => {
+  const early = scene('galleyLa', 26, 12)
+  assert.match(act(early.world, early.member, { kind: 'islandTask', step: 'accept' }).text, /改成了章節/)
+  assert.ok(chapterHere(early.world, 'water7')!.waiting, '草帽一夥還沒到，島上還很平靜')
+  assert.match(act(early.world, early.member, { kind: 'seaChoice', option: 1 }).text, /還沒開始：第 40 天 10 點以後/)
+  const { world } = scene('water7Port', 46, 8)
+  assert.equal(chapterHere(world, 'water7')!.scene?.title, '兩億貝里')
   go(world, 46, 23)
-  assert.match(act(world, member, { kind: 'islandTask', step: 'search' }).text, /已經落幕/)
+  assert.ok(chapterHere(world, 'water7')!.closed, '沒開始的章節被原作了結了')
+  const started = scene('water7Port', 46, 8)
+  act(started.world, started.member, { kind: 'seaChoice', option: 2 })
+  go(started.world, 46, 23)
+  assert.equal(chapterHere(started.world, 'water7')!.scene?.title, '卡雷拉公司', '開始了的章節照自己的路走完')
 })
 
 test('打倒或救走人之後，新聞跟著改：路基倒下、發車前救人', () => {
@@ -184,13 +190,17 @@ test('CP9 在司法塔一對一；路基在正義之門前等著；面具摘下�
   assert.deepEqual(band.npcs.sort(), ['kaku', 'kalifa'])
 })
 
-test('救羅賓的委託：先前完成的目標讓判定更容易', () => {
-  const plain = scene('gateOfJustice', 48, 9)
-  plain.world.islandTasks = { eniesLobby: { stage: 'active' } }
-  const helped = scene('gateOfJustice', 48, 9, [sagaFlag('en.giants'), sagaFlag('en.court'), sagaFlag('en.keys')])
-  helped.world.islandTasks = { eniesLobby: { stage: 'active' } }
-  const total = (s: typeof plain) => Number(/合計 (\d+)/.exec(act(s.world, s.member, { kind: 'islandTask', step: 'search' }, dice(5)).text)?.[1])
-  assert.equal(total(helped) - total(plain), 6)
+test('救羅賓的章節：七水之都的結局帶進司法島，這一路的選擇也算進司法島的目標', () => {
+  const { world, member, c } = scene('blueStation', 47, 12)
+  world.chapters = { water7: { scene: 'station', marks: ['robin'], log: [] } }
+  assert.match(act(world, member, { kind: 'seaChoice', option: 1 }, dice(20)).text, /【結局：同一班列車】/)
+  assert.ok(hasFlag(world, sagaFlag('w7.board')), '趕在發車前救人的目標也算達成')
+  c.place = 'eniesGate'
+  go(world, 48, 2)
+  assert.ok(world.islandTasks?.water7?.stage === 'done')
+  act(world, member, { kind: 'seaChoice', option: 1 }, dice(20))
+  assert.deepEqual(world.chapters?.eniesLobby?.marks, ['train', 'giants'], '在海列車上的事帶到了司法島')
+  assert.ok(hasFlag(world, sagaFlag('en.giants')))
 })
 
 test('屠魔令：司法島成為廢墟，島上的人和船被梅利號接回七水之都，之後不能再靠岸', () => {

@@ -13,7 +13,7 @@ import { IslandMap, SeaMap } from './world-map.tsx'
 import { HerePanel } from './here.tsx'
 import { Bulletin } from './bulletin.tsx'
 import { CombatPanel } from './combat.tsx'
-import { IslandAdventure, VoyagePanel, GatePanel, TrainingPanel } from './voyage.tsx'
+import { IslandAdventure, VoyagePanel, GatePanel, TrainingPanel, SeaEventPanel, BoardPanel, ChapterPanel } from './voyage.tsx'
 import { CharacterPanel } from './character.tsx'
 import { BagPanel } from './bag.tsx'
 import { CompanionPanel } from './companions.tsx'
@@ -239,7 +239,10 @@ export function Story({ view, send, history, connected, gap, review }: {
         <SagaPanel {...panelProps}/>
         <WarPanel {...panelProps}/>
         <IslandAdventure {...panelProps}/>
+        <SeaEventPanel {...panelProps}/>
+        <ChapterPanel {...panelProps}/>
         <GatePanel {...panelProps}/>
+        <BoardPanel {...panelProps}/>
         <TrainingPanel {...panelProps}/>
         <FruitStalls {...panelProps}/>
         <MarketPanel {...panelProps}/>

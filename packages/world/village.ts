@@ -186,6 +186,12 @@ export type Combat = {
   gate?: IslandId
   /** A training fight (「四處找架打」). */
   hunt?: true
+  /** What winning pays each winner (a sea event's fight): shares of a level's XP, the sea's pay, an item, a story. */
+  reward?: { xp?: number, beli?: number, item?: [string, number], legend?: [string, Partial<Record<string, number>>] }
+  /** A fight that is part of an island chapter: the choice it settles (rules/chapters.ts). */
+  chapter?: { island: IslandId, scene: string, pick: number }
+  /** A bounty board target being brought in (rules/sea-life.ts). */
+  board?: { id: string, rule?: 'alive' | 'night', reward: number, name: string }
   /** What each fighter's talents have already used up or set going in this fight, by name (rules/talents.ts). */
   marks?: Record<string, Record<string, number>>
 }
@@ -226,6 +232,16 @@ export type PaperItem = { minute: number, due: number, text: string, island?: Is
 
 export type World = {
   code: string
+  /** What each of the story's people remembers of the party (world/regard.ts). */
+  regard?: Partial<Record<NpcId, import('./regard.ts').Regard>>
+  /** A sea event waiting for the crew's choice since they landed (world/sea-life.ts). */
+  seaEvent?: { id: string, island: IslandId, since: number }
+  /** Where the party is in each island chapter (world/chapters.ts): the scene, what they found, what happened, the ending. */
+  chapters?: Partial<Record<IslandId, { scene: string, marks: string[], log: string[], ending?: string }>>
+  /** Bounty board targets already brought in. */
+  boardDone?: string[]
+  /** What the world says about the party: heard on its island at once, everywhere once it is in the paper. */
+  legend?: import('./regard.ts').Legend[]
   /** The Impel Down breakout follows the story (Ace is not freed); older saves were converted once. */
   impelCanon?: true
   /** Islands whose guard crew the party has beaten (world/gates.ts). */

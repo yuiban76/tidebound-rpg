@@ -285,6 +285,11 @@ export function familiarIntent(input: string, here?: LocationId): Intent | undef
   if (/^(?:採集|採草藥|採藥|撿木料|找草藥|蒐集木料|收集木料)$/.test(text)) return { kind: 'gather' }
   if (/^(?:挑戰|打|找)?(?:守關|守島|守門)(?:的)?(?:海賊團|海賊|敵人|對手)?$|^挑戰守關/.test(text)) return { kind: 'challenge' }
   if (/^(?:四處|到處|去)?(?:找架打|找人打架|找怪打|打怪|練等|練功|狩獵|打小怪)$/.test(text)) return { kind: 'hunt' }
+  const pick = /^(?:選|選擇)\s*(?:第)?\s*([一二三123])\s*(?:個|項)?$/.exec(text)
+  if (pick) return { kind: 'seaChoice', option: '一二三'.includes(pick[1]) ? '一二三'.indexOf(pick[1]) + 1 : Number(pick[1]) }
+  if (/^(?:看|查看|讀)?(?:賞金)?(?:任務板|懸賞板)$/.test(text)) return { kind: 'board' }
+  const wanted = /^接(?:下)?(?:懸賞|賞金任務)\s*[：:]?\s*(.+)$/.exec(text)
+  if (wanted) return { kind: 'board', target: wanted[1] }
   if (/^(?:站在|加入|協助|幫助|支援)(?:白鬍子|白鬍子海賊團)(?:這邊|那邊|一方)?$/.test(text)) return { kind: 'war', side: 'whitebeard' }
   if (/^(?:站在|加入|協助|幫助|支援)海軍(?:這邊|那邊|一方)?$/.test(text)) return { kind: 'war', side: 'marine' }
   if (/^(?:只)?(?:旁觀|觀戰|在一旁觀戰)$/.test(text)) return { kind: 'war', side: 'none' }
