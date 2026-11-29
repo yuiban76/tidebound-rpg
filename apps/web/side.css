@@ -293,3 +293,6 @@
 .mode-pick:disabled .mode-option { cursor: default; }
 .crew-ship { display: grid; gap: .2rem; font-weight: 700; margin: 0 0 .4rem; }
 .crew-ship small { font-weight: 400; color: var(--muted, #6b6252); line-height: 1.6; }
+
+/* Skill ranks the talent forest adds */
+.from-forest { margin-left: .35rem; color: var(--gold, #b8862b); font-size: .75rem; font-weight: 700; }

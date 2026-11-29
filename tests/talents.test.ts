@@ -6,10 +6,11 @@ import { Store } from '../apps/host/store.ts'
 import { makeCharacter, maxHP, resolve, trainSkill } from '../packages/rules/engine.ts'
 import { learnTalents, refundTalent, resetPrice, resetTalents } from '../packages/rules/talents.ts'
 import { hakiRank, train } from '../packages/rules/timeskip.ts'
+import type { TalentNode } from '../packages/world/talents.ts'
 import { stat } from '../packages/world/races.ts'
 import { npcFoe } from '../packages/world/foes.ts'
 import {
-  fxKeys, fxOf, learnBlock, ownedTalents, pathTo, talentGroups, talentList, talentNodes, talentPointsLeft, talentTotal,
+  fxKeys, fxOf, learnBlock, ownedTalents, pathTo, rankOf, talentGroups, talentList, talentNodes, talentPointsLeft, talentTotal,
 } from '../packages/world/talents.ts'
 import { newWorld, normalizeWorld } from '../packages/world/village.ts'
 import type { Character, Member, World } from '../packages/world/village.ts'
@@ -26,6 +27,8 @@ function hero(level = 10, change: Partial<Character> = {}) {
   member.character = { ...makeCharacter({ ...character('阿浪'), fighting: 'sword', profession: 'fighter' }), level, ...change }
   member.character.hp = maxHP(member.character)
   member.character.sta = 999
+  // No human's extra points here, so the counts below are only what the levels give.
+  member.character.extraTalents = 0
   return { world, member, c: member.character }
 }
 const act = (world: World, member: Member, intent: Parameters<typeof resolve>[2], roll = dice()) => resolve(world, member, intent, '', roll, online)
@@ -42,15 +45,16 @@ test('天賦林剛好 1000 個節點：連線雙向、每個節點都連得到�
   assert.equal(talentList.length, 1000)
   assert.equal(talentList.length, talentTotal)
   const kinds = Object.groupBy(talentList, n => n.kind)
-  assert.deepEqual([kinds.root?.length, kinds.notable?.length, kinds.keystone?.length, kinds.minor?.length], [10, 177, 22, 791])
+  assert.deepEqual([kinds.root?.length, kinds.notable?.length, kinds.keystone?.length, kinds.minor?.length], [11, 177, 22, 790])
   const scopes = new Set(['melee', 'ranged', 'unarmed', 'armed', 'fist', 'kick', 'sword', 'spear', 'staff', 'heavy', 'musket', 'sling', 'bow'])
   for (const node of talentList) for (const key of Object.keys(node.fx))
     if (key.includes('@')) assert.ok(scopes.has(key.split('@')[1]), node.id + ' 指定了不存在的武器群組 ' + key)
   for (const node of talentList) for (const other of node.links) assert.ok(talentNodes.get(other)?.links.includes(node.id), node.id + '→' + other)
-  const seen = new Set(['job.fighter'])
-  const queue = ['job.fighter']
+  const roots = talentList.filter(node => node.kind === 'root').map(node => node.id)
+  const seen = new Set(roots)
+  const queue = [...roots]
   while (queue.length) for (const next of talentNodes.get(queue.pop()!)!.links) if (!seen.has(next)) { seen.add(next); queue.push(next) }
-  assert.equal(seen.size, talentTotal, '從任何起點都走得到整座天賦林')
+  assert.equal(seen.size, talentTotal, '從起點走得到整座天賦林（果實和霸氣從它們自己的起點）')
   const known = new Set<string>(fxKeys)
   for (const node of talentList) for (const key of Object.keys(node.fx))
     assert.ok(known.has(key.split('@')[0]) || /^(attr|skill):/.test(key), node.id + ' 用了未知的效果 ' + key)
@@ -67,31 +71,45 @@ function steps(from: string) {
   return seen
 }
 
-test('天賦林像 Path of Exile：節點分成一團一團的星系群，不同海域的星系群交錯排列，彼此連成一張網', () => {
+test('天賦林像 Path of Exile：一團一團的星系群連成一張網；起點是九種攻擊方式，往外先是自己的武器，再是相關的海域', () => {
   const ends = talentList.filter(node => node.links.length === 1)
   assert.deepEqual(ends.filter(node => node.kind !== 'keystone').map(node => node.id), [], '死路只能是終極天賦')
   const edges = talentList.reduce((sum, node) => sum + node.links.length, 0) / 2
   assert.ok(edges - talentList.length + 1 >= 200, '至少 200 個獨立環路，現在 ' + (edges - talentList.length + 1))
-  const between = (a: string, b: string) => talentList.filter(node => node.region === a && node.links.some(id => talentNodes.get(id)!.region === b)).length
-  for (const [a, b] of [['combat', 'grit'], ['grit', 'fruit'], ['fruit', 'sea'], ['sea', 'haki'], ['haki', 'combat'], ['combat', 'sea']])
-    assert.ok(between(a, b) >= 2, a + ' 和 ' + b + ' 之間只有 ' + between(a, b) + ' 條直接連線')
-  // Clusters: most nodes outside the wheel sit on a cluster's orbit.
   assert.ok(talentGroups.length >= 60, '星系群有 ' + talentGroups.length + ' 個')
+  const groupOf = (id: string) => talentGroups.find(g => g.id === id)!
   const onOrbit = talentList.filter(node => node.group && node.kind !== 'keystone' &&
-    Math.abs(Math.hypot(node.x - talentGroups.find(g => g.id === node.group)!.x, node.y - talentGroups.find(g => g.id === node.group)!.y) - talentGroups.find(g => g.id === node.group)!.r) < 3)
+    Math.abs(Math.hypot(node.x - groupOf(node.group).x, node.y - groupOf(node.group).y) - groupOf(node.group).r) < 3)
   assert.ok(onOrbit.length >= 600, '軌道上的節點有 ' + onOrbit.length + ' 個')
-  // Not one wedge per sea: every open sea has clusters in at least four of the eight directions, and most clusters
-  // have a cluster of another sea among their three nearest.
-  for (const region of ['combat', 'sea', 'grit'] as const) {
-    const directions = new Set(talentGroups.filter(g => g.region === region).map(g => Math.floor((Math.atan2(g.y, g.x) / Math.PI + 1) * 4) % 8))
-    assert.ok(directions.size >= 4, region + ' 只出現在 ' + directions.size + ' 個方位')
+  const linked = (a: string, b: string) => talentList.filter(node => node.region === a && node.links.some(id => talentNodes.get(id)!.region === b)).length
+  for (const [a, b] of [['combat', 'grit'], ['combat', 'sea'], ['grit', 'sea']]) assert.ok(linked(a, b) >= 2, a + ' 和 ' + b + ' 之間只有 ' + linked(a, b) + ' 條直接連線')
+  // The starts: one for each attack method, never joined to each other, each joined to the hub and onto its own weapon.
+  const weapons = ['fist', 'kick', 'sword', 'spear', 'staff', 'heavy', 'musket', 'sling', 'bow']
+  for (const weapon of weapons) {
+    const start = talentNodes.get('start.' + weapon)!
+    assert.ok(start && start.kind === 'root', weapon)
+    assert.ok(start.links.every(id => !id.startsWith('start.')), weapon + ' 的起點不連別的起點')
+    assert.ok(start.links.some(id => talentNodes.get(id)!.group === 'hub'), weapon + ' 的起點連到中央的舵輪')
+    const first = talentList.find(node => node.route === 'w.' + weapon && node.kind === 'notable')!
+    assert.ok(steps(start.id).get(first.id)! <= 6, weapon + ' 到自己的第一個大天賦要 ' + steps(start.id).get(first.id) + ' 步')
   }
-  const mixed = talentGroups.filter(g => talentGroups.filter(o => o !== g).sort((m, n) => Math.hypot(m.x - g.x, m.y - g.y) - Math.hypot(n.x - g.x, n.y - g.y))
-    .slice(0, 3).some(o => o.region !== g.region)).length
-  assert.ok(mixed / talentGroups.length >= .6, '鄰居有別的海域的星系群只有 ' + Math.round(mixed / talentGroups.length * 100) + '%')
-  // Each job finds its own kind of ability right outside its start, and every hub lies close to the weapons it serves.
-  for (const [job, first] of [['fighter', 'c.instinct'], ['sniper', 'r.sight'], ['navigator', 's.weather'], ['doctor', 'g.first'], ['cook', 'g.glutton']])
-    assert.ok(steps('job.' + job).get(first)! <= 8, job + ' 到 ' + first + ' 要 ' + steps('job.' + job).get(first) + ' 步')
+  // Turning round never needs another start: from one start every other weapon's road is reached through the hub.
+  const noStarts = (from: string) => {
+    const seen = new Map([[from, 0]])
+    const queue = [from]
+    for (let i = 0; i < queue.length; i++) for (const next of talentNodes.get(queue[i])!.links)
+      if (!seen.has(next) && talentNodes.get(next)!.kind !== 'root') { seen.set(next, seen.get(queue[i])! + 1); queue.push(next) }
+    return seen
+  }
+  for (const weapon of weapons) assert.ok(noStarts('start.sword').has(talentList.find(node => node.route === 'w.' + weapon && node.kind === 'notable')!.id))
+  // The devil fruit and haki lie apart: nothing joins them to the rest of the forest.
+  const apart = (node: TalentNode) => node.region === 'fruit' || node.region === 'haki'
+  assert.deepEqual(talentList.filter(node => !apart(node) && node.links.some(id => apart(talentNodes.get(id)!))).map(node => node.id), [])
+  let gap = Infinity
+  for (const a of talentList.filter(apart)) for (const b of talentList.filter(n => !apart(n))) gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y))
+  assert.ok(gap >= 150, '果實和霸氣離主天賦林只有 ' + Math.round(gap))
+  assert.ok(talentNodes.get('root.fruit')!.x < 0 && talentNodes.get('root.haki')!.x > 0, '果實在西邊、霸氣在東邊')
+  // Hubs lie close to the weapons they serve.
   const named = (route: string) => talentList.filter(node => node.route === route && node.kind !== 'minor')
   for (const [hub, roads] of [['c.ranged', ['w.sling', 'w.bow', 'w.musket']], ['c.armed', ['w.sword', 'w.spear']], ['c.unarmed', ['w.kick', 'w.fist']]] as const)
     for (const road of roads) {
@@ -105,11 +123,29 @@ test('天賦林像 Path of Exile：節點分成一團一團的星系群，不同
       assert.ok(node.links.every(id => talentNodes.get(id)!.route === road), node.id + ' 不能從旁邊進去')
 })
 
+test('屬性和技能等級都在天賦林提升：路線上有「力量 +1」「劍術 +1」這類小節點，有上限', () => {
+  const attributes = talentList.filter(node => Object.keys(node.fx).some(key => key.startsWith('attr:')))
+  const skills = talentList.filter(node => Object.keys(node.fx).some(key => key.startsWith('skill:')))
+  assert.ok(attributes.length >= 80 && skills.length >= 150, '屬性節點 ' + attributes.length + '、技能節點 ' + skills.length)
+  // Whoever walks their own weapon's road reaches the skill cap of their level.
+  const { c } = hero(12)
+  c.skillRanks = {}
+  for (const node of talentList.filter(n => n.route === 'w.sword' && n.kind !== 'keystone')) c.talents.push(...pathTo(c, node.id))
+  assert.equal(rankOf(c, '劍術'), 8)
+  c.level = 4
+  assert.equal(rankOf(c, '劍術'), 4, '上限跟著等級')
+  const before = stat(c, 'STR')
+  c.talents.push(...attributes.filter(node => node.fx['attr:STR']).map(node => node.id))
+  assert.equal(stat(c, 'STR'), 10, '屬性最多到 10')
+  assert.ok(stat(c, 'STR') > before)
+})
+
 test('共用樞紐：準星對火槍、彈弓、弓都有效；兵器握法對刀、槍、棍、斧有效；拳腳和近戰也各有共用的能力', () => {
   // Only what the ability itself does: the way there may pass other jobs' starts.
   const { c } = hero(30)
   c.talents = ['r.sight']
-  for (const weapon of ['musket', 'sling', 'bow'] as const) assert.ok(fxOf(c, 'hit', weapon) - fxOf(c, 'hit', 'sword') >= 1, '準星對' + weapon + '有效')
+  // The hero fights with a sword, whose start adds to swords: compare with bare fists instead.
+  for (const weapon of ['musket', 'sling', 'bow'] as const) assert.ok(fxOf(c, 'hit', weapon) - fxOf(c, 'hit', 'fist') >= 1, '準星對' + weapon + '有效')
   const { c: blade } = hero(30)
   blade.talents = ['a.grip']
   for (const weapon of ['sword', 'spear', 'staff', 'heavy'] as const) assert.ok(fxOf(blade, 'hit', weapon) > fxOf(blade, 'hit', 'fist'), '兵器握法對' + weapon + '有效')
@@ -120,10 +156,10 @@ test('共用樞紐：準星對火槍、彈弓、弓都有效；兵器握法對�
   assert.ok(fxOf(brawler, 'hit', 'kick') > fxOf(brawler, 'hit', 'bow'))
 })
 
-test('每升 1 級得 3 點；只能學連到已學會的天賦，點數不夠就不能學，一條路線要嘛全學、要嘛都不學', () => {
+test('每升 1 級得 3 點；從自己攻擊方式的起點往外學，點數不夠就不能學，一條路線要嘛全學、要嘛都不學', () => {
   const { c } = hero(1)
   assert.equal(talentPointsLeft(c), 0)
-  assert.ok(ownedTalents(c).has('job.fighter'), '職業起點免費')
+  assert.ok(ownedTalents(c).has('start.sword'), '攻擊方式的起點免費')
   c.level = 3
   assert.equal(talentPointsLeft(c), 6)
   assert.match(learnTalents(c, ['w.sword.iron']).text, /要先學一個連到/)
@@ -132,10 +168,11 @@ test('每升 1 級得 3 點；只能學連到已學會的天賦，點數不夠�
   const before = [...c.talents]
   assert.match(learnTalents(c, far).text, /沒有天賦點/)
   assert.deepEqual(c.talents, before, '點數不夠時整條路線都不學')
-  const path = pathTo(c, 'c.instinct')
+  const path = pathTo(c, 'w.sword.iron')
+  assert.ok(path.length <= 6, '兩級的點數就走得到自己武器的第一個大天賦')
   assert.equal(learnTalents(c, path).rejected, undefined)
   assert.equal(talentPointsLeft(c), 6 - path.length)
-  assert.equal(fxOf(c, 'hit'), 2, '職業起點命中 +1，加上戰鬥本能 +1')
+  assert.equal(fxOf(c, 'hit', 'sword') - fxOf(c, 'hit', 'spear'), 1, '刀劍的起點：刀劍命中 +1')
 })
 
 test('退點：外面還連著別的天賦就不能退；全部重置要在港口付錢', () => {
@@ -149,7 +186,8 @@ test('退點：外面還連著別的天賦就不能退；全部重置要在港�
   const left = talentPointsLeft(c)
   assert.equal(refundTalent(c, last).rejected, undefined)
   assert.equal(talentPointsLeft(c), left + 1)
-  assert.match(refundTalent(c, 'job.fighter').text, /免費的起點/)
+  assert.match(refundTalent(c, 'start.sword').text, /免費的起點/)
+  assert.match(learnBlock(c, 'start.fist') ?? '', /別的方式戰鬥的人的起點/)
   c.place = 'square'
   assert.match(resetTalents(c).text, /要到港口/)
   c.place = 'dock'
@@ -287,12 +325,13 @@ test('天賦林改版：舊存檔學過的天賦，還連得回起點的留著�
   const member = world.members[0] as Member
   member.character = { ...makeCharacter({ ...character('阿浪'), fighting: 'sword', profession: 'fighter' }), level: 10 }
   const c = member.character
-  const near = pathTo(c, 'c.instinct')
-  c.talents = [...near, 'gate.combat', 'way.fighter.combat.1', 'k.allout']
+  c.extraTalents = 0
+  const near = pathTo(c, 'w.sword.iron')
+  c.talents = [...near, 'gate.combat', 'job.fighter', 'k.allout']
   delete c.forest
   const left = talentPointsLeft(c)
   normalizeWorld(world)
   assert.deepEqual(c.talents, near, '連得回起點的留著，舊版才有的節點和連不回去的終極天賦退掉')
   assert.equal(talentPointsLeft(c), left + 3)
-  assert.equal(c.forest, 2)
+  assert.equal(c.forest, 3)
 })

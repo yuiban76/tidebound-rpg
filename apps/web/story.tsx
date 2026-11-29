@@ -39,6 +39,7 @@ import { MarketPanel } from './market.tsx'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { Card, clock, Row, Rows, Segments, useSegment } from './side.tsx'
+import { talentPointsLeft } from '../../packages/world/talents.ts'
 
 const phaseText = { queued: '排隊中', interpret: 'AI 理解與規則驗證中', narrate: '結果已存檔，旁白生成中' }
 // Only entry kinds that need explaining get a tag; results, narration and the player's own input speak for themselves.
@@ -193,7 +194,7 @@ export function Story({ view, send, history, connected, gap, review }: {
   const fruitsWaiting = (world.fruitOffers ?? []).filter(offer => offer.to === player).length
   const reviews = review ? joining.filter(m => m.character && !m.approved).length : 0
   const sideBadge: Record<Side, number | boolean> = {
-    map: seaWaits, me: character.unspent + (character.skillPoints ?? 0) + fruitsWaiting, bag: false,
+    map: seaWaits, me: talentPointsLeft(character) + fruitsWaiting, bag: false,
     crew: openVotes + reviews, news: liveScenes, luffy: false,
   }
 

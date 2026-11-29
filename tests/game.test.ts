@@ -745,37 +745,26 @@ test('P0-20 本機閘門與公開資料均無 AI 密鑰', async t => {
   assert.equal(ai.seen.at(-1)?.authorization, 'Bearer ' + secret)
 })
 
-test('XP 依 100×等級升級，第 4 級得屬性點，重複判定遞減，加點同步提高當前 HP', () => {
+test('XP 依 100×等級升級，每級只得天賦點，重複判定遞減；屬性改由天賦林提升', () => {
   const c = makeCharacter(character('甲'))
-  // Humans start with one free point; spend it so only the level-4 point is counted below.
-  assert.equal(c.unspent, 1)
-  allocatePoint(c, 'INT')
+  // Humans start with three extra talent points instead of a free attribute point.
+  assert.deepEqual([c.unspent, c.extraTalents], [0, 3])
   const hp = maxHP(c)
-  assert.match(grantXp(c, 100), /升到等級 2/)
+  assert.match(grantXp(c, 100), /升到等級 2.*獲得 3 點天賦點/)
   assert.deepEqual([c.level, c.xp, maxHP(c), c.hp], [2, 0, hp + 4 * scale, hp + 4 * scale])
   grantXp(c, 200 + 300 + 50)
-  assert.deepEqual([c.level, c.xp, c.unspent], [4, 50, 1])
+  assert.deepEqual([c.level, c.xp, c.unspent, c.skillPoints], [4, 50, 0, 0])
   const paid = [1, 2, 3, 4, 5].map(() => Number(/獲得 (\d+) XP/.exec(grantXp(c, 8, 'check:observe:square'))?.[1] ?? 0))
   assert.deepEqual(paid, [8, 4, 2, 0, 0])
-  const before = { hp: c.hp, max: maxHP(c) }
-  assert.match(allocatePoint(c, 'CON').text, /體魄提升為 4/)
-  assert.deepEqual([maxHP(c), c.hp, c.unspent], [before.max + 5 * scale, before.hp + 5 * scale, 0])
-  assert.equal(allocatePoint(c, 'CON').rejected, true)
+  assert.match(allocatePoint(c, 'CON').text, /體魄改由天賦林提升/)
 })
 
-test('房主可以透過訊息分配屬性點，戰鬥中或沒有點數時拒絕', async t => {
+test('舊頁面送來分配屬性點或技能點時，告訴玩家改由天賦林提升', async t => {
   const { game, code, ids } = await withGame(t)
   ready(game, code, ids)
   await game.start(code)
-  const world = game.room(code)
-  world.members[0].character!.unspent = 0
-  game.store.save(world)
-  assert.throws(() => game.message(code, ids[0], { kind: 'allocate', attr: 'AGI' }), /沒有可分配/)
-  world.members[0].character!.unspent = 1
-  game.store.save(world)
-  game.message(code, ids[0], { kind: 'allocate', attr: 'AGI' })
-  assert.deepEqual([game.room(code).members[0].character?.stats.AGI, game.room(code).members[0].character?.unspent], [4, 0])
-  assert.ok(game.store.entries(code).some(entry => /敏捷提升為 4/.test(entry.text)))
+  assert.throws(() => game.message(code, ids[0], { kind: 'allocate', attr: 'AGI' }), /敏捷改由天賦林提升/)
+  assert.throws(() => game.message(code, ids[0], { kind: 'train', skill: '劍術' }), /劍術的等級改由天賦林提升/)
 })
 
 test('開局後未滿四人可加入；待加入者不算進 N，於港口入隊後重大決議需全員同意', async t => {

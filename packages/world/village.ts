@@ -160,6 +160,8 @@ export type Character = CharacterInput & {
   talents: string[]
   /** The talent forest's layout this character's talents were learned on (world/talents.ts forestVersion). */
   forest?: number
+  /** Talent points on top of three a level: a human's extra, and the attribute and skill points of the old rules. */
+  extraTalents?: number
   /** Day a 便當 (talent) was last eaten for free. */
   bentoDay?: number
 }
@@ -418,6 +420,13 @@ export function normalizeWorld(world: World): World {
     c.bounty ??= 0
     c.techniques ??= []
     c.talents ??= []
+    // Attribute and skill points are gone: whatever was left unspent comes back as talent points (an attribute point
+    // was worth a few levels, a skill point one), so nothing anyone earned is lost.
+    if (c.unspent || c.skillPoints) {
+      c.extraTalents = (c.extraTalents ?? 0) + c.unspent * 3 + (c.skillPoints ?? 0)
+      c.unspent = 0
+      c.skillPoints = 0
+    }
     // The forest was laid out anew: talents that no longer join up to a start are given back as points.
     if (c.forest !== forestVersion) settleTalents(c)
     // Age and background were dropped from the character card; the attack method used to follow the main skill.

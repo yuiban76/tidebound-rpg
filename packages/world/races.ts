@@ -35,7 +35,7 @@ export type RaceTrait = {
 }
 
 export const raceTraits: Record<Race, RaceTrait> = {
-  人類: { perk: '適應力強：開局多 1 個自由屬性點，進遊戲後在角色面板分配', extraPoint: true },
+  人類: { perk: '適應力強：開局多 3 點天賦點，進遊戲後在天賦林使用', extraPoint: true },
   魚人: { bonus: { STR: 1 }, perk: '天生招式「魚人空手道」（3 STA，不佔自創招式名額）；海裡長大：海上戰鬥命中 +2',
     cost: '人類對魚人有偏見：戰鬥中交涉 −2', seaHit: 2, negotiate: -2, technique: { name: '魚人空手道', style: 'special' } },
   人魚: { perk: '海中之王：海上戰鬥命中與防禦各 +3，海上甩開對手 +3', cost: '在陸上靠尾巴移動：陸地戰鬥防禦 −1',
@@ -69,7 +69,7 @@ export function applyRace(c: Character) {
   if (trait.technique && !c.techniques.some(move => move.name === trait.technique!.name))
     c.techniques.push({ ...trait.technique, innate: true })
   if (c.raceReady) return
-  if (trait.extraPoint) c.unspent++
+  if (trait.extraPoint) c.extraTalents = (c.extraTalents ?? 0) + 3
   c.raceReady = true
 }
 

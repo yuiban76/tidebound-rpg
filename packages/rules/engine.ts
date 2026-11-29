@@ -148,41 +148,23 @@ function levelUps(c: Character) {
     if (c.hp > 0) c.hp += maxHP(c) - hp
     c.sta += maxSTA(c) - sta
     text += c.name + '升到等級 ' + c.level + '（HP 上限 ' + maxHP(c) + '、STA 上限 ' + maxSTA(c) + '）。'
-    c.skillPoints++
-    text += '獲得 1 個技能點、' + talentsPerLevel + ' 點天賦點。'
-    if (c.level % 4 === 0) {
-      c.unspent++
-      text += '獲得 1 點自由屬性點。'
-    }
+    // Attributes and skill ranks grow in the talent forest now: a level pays talent points only.
+    text += '獲得 ' + talentsPerLevel + ' 點天賦點。'
     const arts = learnFruitArts(c)
     if (arts.length) text += c.name + '的果實力量覺醒，學會招式「' + arts.join('」「') + '」。'
   }
   return text
 }
 
-/** Spends one skill point on a skill, up to the cap for the character's level. */
+/** Skill ranks are raised in the talent forest now; an old page may still ask, and is told where. */
 export function trainSkill(c: Character, skill: Skill | HakiSkill): Result {
-  if (!c.skillPoints) return reject('目前沒有技能點，升級時會得到。')
   if ((hakiSkills as readonly string[]).includes(skill)) return reject(c.haki?.trained ? '霸氣改從天賦林的霸氣海域提升：' + skill + ' Ⅱ～Ⅵ。' : '還沒學會' + skill + '霸氣。頂上戰爭後全隊出發修行兩年，才會學會。')
-  const rank = c.skillRanks[skill] ?? 0
-  const cap = skillCap(c.level)
-  if (rank >= cap) return reject(skill + '已達目前上限 ' + cap + '，等級越高上限越高。')
-  c.skillRanks[skill] = rank + 1
-  c.skillPoints--
-  return { text: c.name + '的' + skill + '提升為 ' + (rank + 1) + '。' }
+  return reject(skill + '的等級改由天賦林提升：沿著用到它的路線學「' + skill + ' +1」的小節點（上限 ' + skillCap(c.level) + '，等級越高上限越高）。')
 }
 
-/** Spends one free attribute point. Raised CON/WIL maxima also raise current HP/STA by the same amount. */
-export function allocatePoint(c: Character, attr: Attribute): Result {
-  if (c.unspent <= 0) return reject('目前沒有可分配的屬性點。')
-  if (c.stats[attr] >= attributeCap) return reject(attributeLabels[attr] + '已達目前上限 ' + attributeCap + '。')
-  const hp = maxHP(c)
-  const sta = maxSTA(c)
-  c.stats[attr]++
-  c.unspent--
-  if (c.hp > 0) c.hp += maxHP(c) - hp
-  c.sta += maxSTA(c) - sta
-  return { text: c.name + '的' + attributeLabels[attr] + '提升為 ' + c.stats[attr] + '。' }
+/** Attributes are raised in the talent forest now (the gates in the middle and the small nodes on every road). */
+export function allocatePoint(_c: Character, attr: Attribute): Result {
+  return reject(attributeLabels[attr] + '改由天賦林提升：中央的屬性之門，和各條路線上「' + attributeLabels[attr] + ' +1」的小節點（上限 ' + attributeCap + '）。')
 }
 
 const withXp = (result: Result, xp: string) => xp ? { ...result, text: result.text + '\n' + xp } : result

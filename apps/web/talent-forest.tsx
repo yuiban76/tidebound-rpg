@@ -41,7 +41,7 @@ function statesFor(c: Character) {
   const states = new Map<string, State>()
   for (const node of talentList) {
     if (owned.has(node.id)) states.set(node.id, 'owned')
-    else if ((node.kind === 'root' && !node.id.startsWith('job.')) || !needMet(c, node.need)) states.set(node.id, 'locked')
+    else if (node.kind === 'root' || !needMet(c, node.need)) states.set(node.id, 'locked')
     else states.set(node.id, learnBlock(c, node.id, owned, left) ? 'reach' : 'open')
   }
   return { owned, left, states }
@@ -53,7 +53,7 @@ const Backdrop = memo(function Backdrop({ open }: { open: Partial<Record<TalentR
     <rect x={bounds.x - 400} y={bounds.y - 400} width={bounds.w + 800} height={bounds.h + 800} fill="url(#tf-deep)"/>
     {[500, 900, 1300, 1700, 2100].map(r => <circle key={r} r={r} className="tf-lat"/>)}
     {Array.from({ length: 16 }, (_, i) => { const [x, y] = polar(2300, i * 22.5); return <line key={i} x1="0" y1="0" x2={x} y2={y} className="tf-rhumb" data-main={i % 4 === 0 || undefined}/> })}
-    {talentGroups.map(g => <circle key={g.id} cx={g.x} cy={g.y} r={g.r + 22} className="tf-halo" fill={regionInfo[g.region].colour}
+    {talentGroups.filter(g => g.id !== 'hub' && g.id !== 'core').map(g => <circle key={g.id} cx={g.x} cy={g.y} r={g.r + 22} className="tf-halo" fill={regionInfo[g.region].colour}
       data-closed={(g.region === 'fruit' || g.region === 'haki') && !open[g.region] || undefined}/>)}
     <g className="tf-wheel">
       <circle r="58" className="tf-wheel-rim"/>
@@ -100,7 +100,7 @@ const Nodes = memo(function Nodes({ states, matches, fresh }: { states: Map<stri
             <circle r={r - 7} className="tf-root-core"/></>}
           {state === 'locked' && node.kind !== 'minor' && <path d="M-5 -1v-3a5 5 0 0 1 10 0v3M-7 -1h14v9h-14z" className="tf-lock" transform={`translate(${r * .7} ${-r * .7}) scale(.8)`}/>}
         </g>
-        {node.kind !== 'minor' && <text className="tf-label" y={r + (node.kind === 'keystone' ? 24 : 18)}>{node.kind === 'root' && node.id.startsWith('job.') ? node.name.replace('的起點', '') : node.name}</text>}
+        {node.kind !== 'minor' && <text className="tf-label" y={r + (node.kind === 'keystone' ? 24 : 18)}>{node.kind === 'root' && node.id.startsWith('start.') ? node.name.replace('的起點', '') : node.name}</text>}
       </g>
     })}
   </g>
@@ -322,7 +322,7 @@ export function TalentForestDialog({ c, send, locked, lockReason, onClose }: {
         </button>
         {pathBlock && <p className="tf-card-hint">{pathBlock}</p>}
       </>}
-      {state !== 'owned' && !path.length && <p className="tf-card-hint">{node.kind === 'root' && !node.id.startsWith('job.') ? node.text : !needMet(c, node.need) ? needText(node.need) + '。' : '從你現在的位置走不到這裡。'}</p>}
+      {state !== 'owned' && !path.length && <p className="tf-card-hint">{node.kind === 'root' ? node.text : !needMet(c, node.need) ? needText(node.need) + '。' : '從你現在的位置走不到這裡。'}</p>}
       {locked && <p className="tf-card-hint">{lockReason}</p>}
       {error && <p className="tf-card-error" key={shake}>{error}</p>}
     </>

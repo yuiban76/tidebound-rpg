@@ -169,7 +169,11 @@ test('橫掃：每名站著的對手各打一次，命中 −2、不算等級的
   const one = /對村長使出「重斬」，D20 10，合計 (\d+)／\d+(?:，傷害 (\d+))?/.exec(single.text)!
   const mayor = swings.find(m => m[1] === '村長')!
   assert.equal(Number(one[1]) - Number(mayor[2]), 2)
-  if (one[2] && mayor[3]) assert.equal(Number(one[2]) - Number(mayor[3]), styles.advanced.damage * 10)
+  // The +5 bonus at least; the sword's start in the talent forest (傷害 +5%) scales the single blow a little more.
+  if (one[2] && mayor[3]) {
+    const more = Number(one[2]) - Number(mayor[3])
+    assert.ok(more >= styles.advanced.damage * 10 && more <= styles.advanced.damage * 10 * 1.3, one[2] + ' vs ' + mayor[3])
+  }
 })
 
 test('破甲讓對手防禦 −2 到下一回合結束', () => {

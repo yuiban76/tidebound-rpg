@@ -10,7 +10,7 @@ import { Techniques } from './combat.tsx'
 import { professions } from '../../packages/world/professions.ts'
 import { conquerorCost } from '../../packages/rules/combat.ts'
 import { hakiRank } from '../../packages/rules/timeskip.ts'
-import { ownedTalents, regionInfo, talentNodes, talentPointsEarned, talentPointsLeft, talentsPerLevel } from '../../packages/world/talents.ts'
+import { ownedTalents, rankOf, regionInfo, talentNodes, talentPointsEarned, talentPointsLeft, talentsPerLevel } from '../../packages/world/talents.ts'
 import { TalentForestDialog, TalentPreview } from './talent-forest.tsx'
 import { FruitPanel } from './fruit.tsx'
 import { PortraitPicker } from './portrait.tsx'
@@ -32,16 +32,18 @@ export function CharacterPanel({ view, world, player, suggest, send, post, pause
   const locked = paused || fighting
   const talentsLeft = talentPointsLeft(c)
   const cap = skillCap(c.level)
-  const points = c.skillPoints ?? 0
   const offers = (world.fruitOffers ?? []).filter(offer => offer.to === player).length
-  const known = skills.filter(skill => c.skillRanks[skill])
-  const unknown = skills.filter(skill => !c.skillRanks[skill])
-  const skillRow = (skill: typeof skills[number]) => <li key={skill}>
-    <span className="rank">{c.skillRanks[skill] ?? 0}</span>
-    <span className="skill-text"><strong>{skill}</strong><small>{skillUses[skill]}</small></span>
-    {points > 0 && <button type="button" className="plus" aria-label={skill + ' ' + (c.skillRanks[skill] ?? 0) + ' ＋1'} disabled={locked || (c.skillRanks[skill] ?? 0) >= cap}
-      onClick={() => post({ kind: 'train', skill })}>＋</button>}
-  </li>
+  // Skill ranks count what the talent forest adds (and are held to the level's cap).
+  const known = skills.filter(skill => rankOf(c, skill))
+  const unknown = skills.filter(skill => !rankOf(c, skill))
+  const skillRow = (skill: typeof skills[number]) => {
+    const rank = rankOf(c, skill)
+    const forest = rank - (c.skillRanks[skill] ?? 0)
+    return <li key={skill}>
+      <span className="rank">{rank}</span>
+      <span className="skill-text"><strong>{skill}{forest > 0 && <small className="from-forest" title="天賦林加的">＋{forest}</small>}</strong><small>{skillUses[skill]}</small></span>
+    </li>
+  }
   return <>
     <section className="card profile" aria-label="角色資料">
       <div className="profile-head">
@@ -61,21 +63,20 @@ export function CharacterPanel({ view, world, player, suggest, send, post, pause
         </dl>
       </More>
     </section>
-    <Segments label="角色內容" value={page} onPick={setPage} options={[['skills', '能力', c.unspent + points], ['talents', '天賦', Math.max(0, talentsLeft)],
+    <Segments label="角色內容" value={page} onPick={setPage} options={[['skills', '能力', 0], ['talents', '天賦', Math.max(0, talentsLeft)],
       ['moves', '招式（' + c.techniques.filter(selfMade).length + '／6）', offers]]}/>
     {forest && <TalentForestDialog c={c} send={send} locked={locked} lockReason={fighting ? '戰鬥中不能調整天賦。' : '遊戲暫停中。'} onClose={() => setForest(false)}/>}
     {page === 'talents' ? <TalentCard c={c} onOpen={() => setForest(true)}/> : page === 'skills' ? <>
-      <Card title="屬性" meta={c.unspent > 0 && <Pill tone="gold">可分配 {c.unspent} 點</Pill>}>
+      <Card title="屬性" meta={<button type="button" className="link" onClick={() => { setPage('talents'); setForest(true) }}>到天賦林提升</button>}>
         <ul className="stats">{attributes.map(k => {
           const total = stat(c, k)
           const bonus = total - c.stats[k]
           return <li key={k} title={attributeUses[k].long}>
             <span>{attributeLabels[k]}</span>
-            <strong>{total}{bonus !== 0 && <small title="種族與防具的影響">{bonus > 0 ? '+' + bonus : '−' + -bonus}</small>}</strong>
-            {c.unspent > 0 && <button type="button" className="plus" aria-label={attributeLabels[k] + ' ' + c.stats[k] + ' ＋1'} disabled={locked}
-              onClick={() => post({ kind: 'allocate', attr: k })}>＋</button>}
+            <strong>{total}{bonus !== 0 && <small title="天賦林、種族與防具的影響">{bonus > 0 ? '+' + bonus : '−' + -bonus}</small>}</strong>
           </li>
         })}</ul>
+        <p className="hint">屬性和技能等級都在天賦林提升：中央的屬性之門，和各條路線上「力量 +1」「劍術 +1」這類小節點。</p>
         <More label="每項屬性的用途">
           <dl className="notes">{attributes.map(k => <div key={k}><dt>{attributeLabels[k]}</dt><dd>{attributeUses[k].long}</dd></div>)}</dl>
         </More>
@@ -88,9 +89,9 @@ export function CharacterPanel({ view, world, player, suggest, send, post, pause
         <p className="hint">霸氣的等級在天賦林的霸氣海域提升（武裝色、見聞色 Ⅱ～Ⅵ）。</p>
         {c.haki.conqueror && <p className="hint">霸王色：戰鬥中一場一次（{conquerorCost(c)} STA），雜兵當場昏倒，軍官級以下沒有霸氣的對手這回合無法出手。</p>}
       </Card>}
-      <Card title="技能" meta={<>{points > 0 && <Pill tone="gold">可分配 {points} 點</Pill>}上限 {cap}</>}>
+      <Card title="技能" meta={<>上限 {cap}</>}>
         {known.length > 0 && <ul className="skills">{known.map(skillRow)}</ul>}
-        {unknown.length > 0 && <More key={points > 0 ? 'open' : 'closed'} label={'還沒學的 ' + unknown.length + ' 項'} open={points > 0}>
+        {unknown.length > 0 && <More label={'還沒學的 ' + unknown.length + ' 項'}>
           <ul className="skills">{unknown.map(skillRow)}</ul>
         </More>}
       </Card>

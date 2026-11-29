@@ -16,7 +16,7 @@ import { levelCaps } from '../world/growth.ts'
 
 /** Where the crew meets again. */
 export const reunionPlace = 'shakkyBar' as const
-export const hakiRank = (c: Pick<Character, 'skillRanks' | 'profession' | 'level'> & Partial<Pick<Character, 'talents' | 'fruit' | 'haki'>>, skill: HakiSkill) => {
+export const hakiRank = (c: Pick<Character, 'skillRanks' | 'fighting' | 'level'> & Partial<Pick<Character, 'talents' | 'fruit' | 'haki'>>, skill: HakiSkill) => {
   const rank = (c.skillRanks[skill] ?? 0) + fxOf(c, skill === '武裝色' ? 'armament' : 'observation')
   return Math.floor(rank * pct(fxOf(c, 'hakiMult')))
 }

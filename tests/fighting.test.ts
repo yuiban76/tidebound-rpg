@@ -41,10 +41,11 @@ test('用自己的攻擊方式戰鬥才有加成：刀劍命中、傷害各 +1�
   const damage = (text: string) => Number(/傷害 (\d+)/.exec(text)?.[1])
   const own = fight('sword', 'sword')
   const other = fight('spear', 'sword')
-  // The sword fighter also starts with 劍術 2 from the attack method; the spear fighter has 長兵器 instead.
-  assert.equal(total(own) - total(other), 1 + 2)
-  assert.equal(damage(own) - damage(other), 10)
-  assert.equal(damage(fight('fist', 'fist')) - damage(fight('sword', 'fist')), 20)
+  // The sword fighter also starts with 劍術 2 from the attack method, and their start in the talent forest adds
+  // 刀劍命中 +1 and 傷害 +5%; the spear fighter has 長兵器 and a spear's start instead.
+  assert.equal(total(own) - total(other), 1 + 2 + 1)
+  assert.ok(damage(own) - damage(other) >= 10)
+  assert.ok(damage(fight('fist', 'fist')) - damage(fight('sword', 'fist')) >= 20)
 })
 
 test('舊存檔：刪掉年齡與背景，攻擊方式沿用原本由主要專長決定的武器', () => {

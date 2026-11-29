@@ -50,9 +50,9 @@ test('屬性加成在計算時套用、不寫進存檔；巨人 HP +50%，小人
   assert.equal(make('巨人').hp, maxHP(make('巨人')))
 })
 
-test('人類開局多 1 個自由屬性點；毛皮族天生會「電擊」，不佔 6 招名額', () => {
-  assert.equal(make('人類').unspent, 1)
-  assert.equal(make('魚人').unspent, 0)
+test('人類開局多 3 點天賦點；毛皮族天生會「電擊」，不佔 6 招名額', () => {
+  assert.equal(make('人類').extraTalents, 3)
+  assert.equal(make('魚人').extraTalents ?? 0, 0)
   const mink = make('毛皮族')
   assert.deepEqual(mink.techniques, [{ name: '電擊', style: 'special', innate: true }])
   assert.equal(mink.techniques.filter(selfMade).length, 0)
@@ -134,17 +134,17 @@ test('巨人上船佔 2 個座位：四個玩家都是巨人也坐得下小帆�
   assert.match(result.text, /全隊抵達謝爾茲鎮/)
 })
 
-test('舊存檔：自訂種族「其他」改成人類並補 1 點，毛皮族補上電擊，只補一次', () => {
+test('舊存檔：自訂種族「其他」改成人類並補 3 點天賦點，毛皮族補上電擊，只補一次', () => {
   const world = newWorld('RACES00003', 'host')
   const c = world.members[0].character = make('毛皮族')
-  Object.assign(c, { race: '其他', otherRace: '長頸族', raceReady: undefined, unspent: 0 })
+  Object.assign(c, { race: '其他', otherRace: '長頸族', raceReady: undefined, unspent: 0, extraTalents: 0 })
   c.techniques = []
   normalizeWorld(world)
   assert.equal(c.race, '人類')
   assert.equal('otherRace' in c, false)
-  assert.equal(c.unspent, 1)
+  assert.equal(c.extraTalents, 3)
   normalizeWorld(world)
-  assert.equal(c.unspent, 1)
+  assert.equal(c.extraTalents, 3)
   const mink = world.members[0].character = make('毛皮族')
   mink.techniques = []
   delete mink.raceReady

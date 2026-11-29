@@ -24,18 +24,12 @@ function solo(place: LocationId, ranks: Partial<Record<Skill, number>> = {}) {
 }
 const act = (world: World, member: Member, intent: Parameters<typeof resolve>[2], roll = dice()) => resolve(world, member, intent, '', roll, online)
 
-test('每升 1 級得 1 個技能點；技能上限隨等級提高，最多 8', () => {
+test('技能上限隨等級提高，最多 8；技能等級改由天賦林提升，不再有技能點', () => {
   const c = makeCharacter(character('甲'))
+  assert.doesNotMatch(grantXp(c, 100), /技能點/)
   assert.equal(c.skillPoints, 0)
-  assert.match(grantXp(c, 100), /獲得 1 個技能點/)
-  assert.equal(c.skillPoints, 1)
   assert.deepEqual([1, 2, 6, 12, 20].map(skillCap), [2, 3, 5, 8, 8])
-  assert.match(trainSkill(c, '烹飪').text, /烹飪提升為 1/)
-  assert.equal(c.skillPoints, 0)
-  assert.equal(trainSkill(c, '烹飪').rejected, true)
-  c.skillPoints = 5
-  trainSkill(c, '劍術')
-  assert.match(trainSkill(c, '劍術').text, /上限 3/)
+  assert.match(trainSkill(c, '烹飪').text, /烹飪的等級改由天賦林提升/)
 })
 
 test('工藝：修船每級多修 5，強化武器每級便宜 10%，最多 5 折', () => {
@@ -98,13 +92,14 @@ test('航海：最好的航海士每級讓航程縮短 3%', () => {
   assert.equal(minutes(4), Math.round(minutes(0) * .88))
 })
 
-test('舊存檔：依目前等級補發技能點', () => {
+test('舊存檔：依目前等級補發的技能點，變成天賦點', () => {
   const world = newWorld('SKILLS0002', 'host')
   const c = world.members[0].character = makeCharacter(character('甲'))
   c.level = 5
   delete (c as Partial<typeof c>).skillPoints
+  c.extraTalents = 0
   normalizeWorld(world)
-  assert.equal(c.skillPoints, 4)
+  assert.deepEqual([c.skillPoints, c.extraTalents], [0, 4], '沒用掉的技能點變成天賦點')
   normalizeWorld(world)
-  assert.equal(c.skillPoints, 4)
+  assert.deepEqual([c.skillPoints, c.extraTalents], [0, 4])
 })
