@@ -280,3 +280,16 @@
 .sea-choices .how[data-how='交易'] { background: #9a7317; }
 .sea-choices .how[data-how='調查'] { background: #2f6585; }
 .chapter-log { margin: .3rem 0 0; padding-left: 1.2rem; font-size: .86rem; color: var(--muted); }
+
+/* Straw Hat mode: picking how the room plays, and the crew card */
+.mode-pick { border: 1px solid var(--line, #d9cfb8); border-radius: 10px; padding: .6rem .7rem; margin: .8rem 0; display: grid; gap: .5rem; }
+.mode-pick legend { padding: 0 .3rem; font-weight: 700; }
+.mode-option { display: flex; gap: .6rem; align-items: flex-start; padding: .55rem .6rem; border-radius: 8px; border: 1px solid transparent; cursor: pointer; transition: background .15s, border-color .15s; }
+.mode-option:hover { background: color-mix(in srgb, var(--gold, #c9a227) 8%, transparent); }
+.mode-option[data-on] { border-color: var(--gold, #c9a227); background: color-mix(in srgb, var(--gold, #c9a227) 12%, transparent); }
+.mode-option input[type=radio] { flex: none; width: 1.1rem; height: 1.1rem; min-height: 0; padding: 0; margin: .25rem 0 0; accent-color: var(--gold, #c9a227); }
+.mode-option span { display: grid; gap: .15rem; }
+.mode-option small { color: var(--muted, #6b6252); line-height: 1.5; }
+.mode-pick:disabled .mode-option { cursor: default; }
+.crew-ship { display: grid; gap: .2rem; font-weight: 700; margin: 0 0 .4rem; }
+.crew-ship small { font-weight: 400; color: var(--muted, #6b6252); line-height: 1.6; }

@@ -10,6 +10,7 @@ import { bossDefeats } from '../../packages/world/canon.ts'
 import { crews } from '../../packages/world/crews.ts'
 import { capOf } from '../../packages/rules/engine.ts'
 import { boardTargets } from '../../packages/rules/sea-life.ts'
+import { CaptainPanel } from './captain.tsx'
 import { chapterHere, choiceBlock, difficulty, markName, opensText } from '../../packages/rules/chapters.ts'
 import { seaEvents } from '../../packages/world/sea-life.ts'
 import type { NpcId } from '../../packages/shared/protocol.ts'
@@ -17,7 +18,11 @@ import { Bar, Card, meIn, More, Pill } from './side.tsx'
 import type { PanelProps } from './side.tsx'
 
 /** Where the ship lies, every course open from there, and everything needed before setting sail. */
-export function VoyagePanel({ world, player, suggest }: PanelProps) {
+export function VoyagePanel(props: PanelProps) {
+  // Straw Hat mode: Luffy chooses the course; the crew card says where he sails next.
+  return props.world.mode === 'strawhat' ? <CaptainPanel {...props}/> : <OwnVoyage {...props}/>
+}
+function OwnVoyage({ world, player, suggest }: PanelProps) {
   const character = meIn(world, player)
   const { ship, sailing } = world
   const crew = party(world)
@@ -117,6 +122,7 @@ export function IslandAdventure({ world, player, suggest }: PanelProps) {
  * which the party or the Straw Hats may beat (those drop devil fruits and change what happens next).
  */
 export function GatePanel({ world, player, suggest }: PanelProps) {
+  if (world.mode === 'strawhat') return null
   const c = meIn(world, player)
   const island = islandAt(c.place)
   const gate = gateCrews[island]

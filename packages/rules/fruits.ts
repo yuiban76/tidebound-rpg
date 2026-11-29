@@ -1,7 +1,8 @@
 import { fxOf } from '../world/talents.ts'
 import { scale } from '../world/scale.ts'
 import { npcs } from '../shared/protocol.ts'
-import { fruitMoves, fruitOf, fruitPrice, fruits, kindNames, moveLevels, moveStyles, releaseFruit } from '../world/fruits.ts'
+import { fruitMoves, fruitOf, fruitPrice, fruitReturnDays, fruits, kindNames, moveLevels, moveStyles, releaseFruit, storyFruitOwners } from '../world/fruits.ts'
+import { queuePaper } from '../world/flags.ts'
 import type { FruitId } from '../world/fruits.ts'
 import type { Foe } from '../world/foes.ts'
 import type { Character, Member, World } from '../world/village.ts'
@@ -78,6 +79,8 @@ export function chooseFruit(world: World, actor: Member, take: boolean, name?: s
   world.fruitOffers = world.fruitOffers!.filter(o => o !== offer)
   if (!take) {
     releaseFruit(world, offer.fruit, offer.npc)
+    if (world.mode === 'strawhat' && !storyFruitOwners.includes(offer.npc))
+      return { text: c.name + '鬆開了手，' + fruit.name + '滾進人群裡不見了。' + fruitReturnDays + ' 天後，這份力量會回到' + npcs[offer.npc] + '身上。', announce: true, minutes: 1 }
     return { text: c.name + '鬆開了手，' + fruit.name + '滾進人群裡，不知被誰撿走了。聽說過幾天會在夏波帝的人口拍賣所露面。' + npcs[offer.npc] + '失去了這份力量。', announce: true, minutes: 1 }
   }
   ;(world.fruitLost ??= {})[offer.npc] = true
@@ -135,12 +138,23 @@ export function buyFruit(world: World, actor: Member, name?: string): Result {
   return { text: c.name + '以 ' + price.toLocaleString('en-US') + ' 貝里標下' + fruit.name + '，當場吞了下去。' + learnedText(c, stall.fruit, before) + eatenWarning, announce: true, minutes: 20 }
 }
 
-/** An unanswered fruit rolls away after two days, so a forgotten choice never blocks the story. */
+/** An unanswered fruit rolls away after two days, so a forgotten choice never blocks the story. In the Straw Hat mode it
+ * is gone back to its owner after three, and fruits let go earlier arrive back with theirs. */
 export function expireOffers(world: World) {
+  const strawHat = world.mode === 'strawhat'
   for (const offer of [...(world.fruitOffers ?? [])]) {
-    if (world.minute - offer.since < 2880) continue
+    const returns = strawHat && !storyFruitOwners.includes(offer.npc)
+    if (world.minute - offer.since < (returns ? fruitReturnDays * 1440 : 2880)) continue
     world.fruitOffers = world.fruitOffers!.filter(o => o !== offer)
-    releaseFruit(world, offer.fruit, offer.npc)
+    if (returns) queuePaper(world, '【報紙】' + npcs[offer.npc] + '的' + fruits[offer.fruit].name + '沒有人吃，又回到了他身上。', world.minute)
+    else releaseFruit(world, offer.fruit, offer.npc)
+  }
+  for (const back of [...(world.fruitReturns ?? [])]) {
+    if (back.at > world.minute) continue
+    world.fruitReturns = world.fruitReturns!.filter(item => item !== back)
+    if (world.fruitLost) delete world.fruitLost[back.npc]
+    const id = fruitOf[back.npc]
+    if (id) queuePaper(world, '【報紙】' + npcs[back.npc] + '失去的' + fruits[id].name + '，又回到了他身上。', world.minute)
   }
 }
 

@@ -18,6 +18,8 @@ const phase = (at: number, text: string, change: Omit<BossPhase, 'at' | 'text'>)
 export const bossPhases: Partial<Record<NpcId, BossPhase[]>> = {
   buggy: [phase(.5, '{name}放聲大笑，身體分成好幾塊在空中亂飛：「巴其分屍術！」，刀子從四面八方飛來。', { def: 2, strikes: 1 })],
   klahadore: [phase(.5, '{name}推了推眼鏡，雙手的貓爪刀閃著寒光：「杓死！」身影快得只剩殘影。', { def: 2, attack: 2, strikes: 1 })],
+  wapol: [phase(.5, '{name}張開大嘴，把身邊的砲台整個吞了下去：「巴庫巴庫——大砲人間！」手臂變成了一門大砲。', { bonus: 3, attack: 2 }),
+    phase(.25, '{name}把手下也吞了下去，身體腫成一座鐵皮城堡：「我才是這個國家的國王！」', { def: 2, strikes: 1 })],
   krieg: [phase(.5, '{name}拉開披風，渾身的武器全部亮了出來，毒氣彈的引線嘶嘶作響。', { bonus: 3, armor: 1 }),
     phase(.25, '{name}戴上防毒面具：「MH5！」毒霧籠罩了整個戰場。', { bonus: 2, strikes: 1 })],
   arlong: [phase(.5, '{name}的牙齒斷了又長回來，他拔出鋸齒長刀：「鯊・齒！」整個人化成旋轉的利刃。', { bonus: 3, attack: 2 }),

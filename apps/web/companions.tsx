@@ -20,11 +20,11 @@ export function CompanionPanel({ world, player, suggest }: PanelProps) {
   const character = meIn(world, player)
   const mates = companionIds(world)
   const teammates = world.members.filter(m => m.id !== player && m.character && !m.pendingJoin)
-  const invitable = world.crew ? recruitableAt(world, character.place) : []
+  const invitable = world.crew && world.mode !== 'strawhat' ? recruitableAt(world, character.place) : []
   return <>
     <Card title="夥伴" meta={mates.length + '／' + companionSlots(world) + ' 人'}>
       {!world.crew && <p className="hint">成立船團後，可以邀請認識的 NPC 加入。</p>}
-      {world.crew && !mates.length && <p className="hint">還沒有夥伴。和合得來的人交朋友、完成他們的委託，再試著邀請他們。</p>}
+      {world.crew && !mates.length && <p className="hint">{world.mode === 'strawhat' ? '你們是草帽一夥的人：誰能上船由船長魯夫決定，原作的夥伴會照時間加入，在「船長」分頁看得到。' : '還沒有夥伴。和合得來的人交朋友、完成他們的委託，再試著邀請他們。'}</p>}
       {mates.length > 0 && <ul className="mates">{mates.map(npc => {
         const place = npcPlace(world, npc)
         const { leader, hp } = world.companions![npc]!

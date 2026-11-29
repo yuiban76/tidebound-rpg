@@ -1,4 +1,5 @@
 import { chooseInChapter } from './chapters.ts'
+import { strawHatBlock } from './strawhat.ts'
 import { chooseSeaEvent, resolveBoard } from './sea-life.ts'
 import { addDeed, greetings, hearWords } from '../world/regard.ts'
 import { attributeLabels, locations, npcs, hakiSkills } from '../shared/protocol.ts'
@@ -241,6 +242,8 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
     return reject('戰鬥進行中。請描述攻擊、招式、防守、撤退、交涉或使用繃帶。')
   if (isCombat(intent))
     return resolveCombatAction(world, actor, intent, roll, connected)
+  const crewRule = strawHatBlock(world, intent)
+  if (crewRule) return crewRule
 
   switch (intent.kind) {
     case 'sail': return resolveSailing(world, actor, intent, roll, connected)

@@ -93,8 +93,11 @@ function publish(world: World, news: { minute: number, text: string }[], item: N
 const headline = (event: CanonEvent, text: string) => islands[event.island].name + '・' + event.title + '：' + text
 
 /** An outcome matches when its island quest is done, its villain beaten, or all its flags hold. */
-const outcomeFor = (world: World, event: CanonEvent) => event.changed?.find(option =>
-  (option.by && hasFlag(world, 'task:' + option.by)) || (option.defeated && hasFlag(world, 'defeated:' + option.defeated)) || flagsHold(world, option.when))
+const outcomeFor = (world: World, event: CanonEvent) => event.changed?.find(option => world.mode === 'strawhat'
+  // In the Straw Hat mode the players are Luffy's crew: whatever they did on the island is the crew's doing, and the
+  // story tells it as Luffy's victory. Only what they changed with goals or other flags still rewrites the event.
+  ? !option.by && !option.defeated && flagsHold(world, option.when) && !option.when!.some(flag => /^!?(task|defeated|recruited):/.test(flag))
+  : (option.by && hasFlag(world, 'task:' + option.by)) || (option.defeated && hasFlag(world, 'defeated:' + option.defeated)) || flagsHold(world, option.when))
 
 /**
  * Plays out every canon event whose time has come, in calendar order, exactly once. Each event has four phases:
@@ -189,8 +192,10 @@ function followLuffy(world: World, news: { minute: number, text: string }[], her
     const key = 'luffy@' + stop.at.join('-')
     if (at > world.minute || world.timeline?.[key]) continue
     ;(world.timeline ??= {})[key] = 'canon'
-    if ((stop.unless && world.islandTasks?.[stop.unless]?.stage === 'done') || (stop.unlessFlag && hasFlag(world, stop.unlessFlag))) continue
-    if (stop.skip && hasFlag(world, stop.skip)) {
+    // With the players in his crew, nobody else got there first: only a flag (Ace freed) changes his route.
+    const crew = world.mode === 'strawhat'
+    if ((!crew && stop.unless && world.islandTasks?.[stop.unless]?.stage === 'done') || (stop.unlessFlag && hasFlag(world, stop.unlessFlag))) continue
+    if (!crew && stop.skip && hasFlag(world, stop.skip)) {
       applyEffect(world, { move: { luffy: null }, ...(stop.skipFacts && { facts: { luffy: stop.skipFacts } }) })
       continue
     }

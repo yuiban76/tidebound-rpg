@@ -40,6 +40,7 @@ function sagaContext(world: World, place: Character['place']) {
 }
 import { portraitRevision } from './portrait.ts'
 import { catchUpTraining, timeskip, timeskipBlock } from '../../packages/rules/timeskip.ts'
+import { crewContext, passTime, startStrawHat, strawHatOpening } from '../../packages/rules/strawhat.ts'
 import type { Entry, Store } from './store.ts'
 
 export class GameError extends Error {}
@@ -264,8 +265,9 @@ export class Game {
       this.store.transaction(() => {
         latest.version++
         latest.started = true
+        if (latest.mode === 'strawhat') startStrawHat(latest)
         this.store.save(latest)
-        this.store.entry(latest, null, 'world', opening)
+        this.store.entry(latest, null, 'world', latest.mode === 'strawhat' ? strawHatOpening : opening)
       })
       return this.view(code, world.members[0].id)
     })
@@ -341,6 +343,15 @@ export class Game {
     }
     if (msg.kind === 'transfer') {
       this.issueTransfer(code, id, true)
+      return this.view(code, id)
+    }
+    if (msg.kind === 'mode') {
+      demand(actor.host, '只有房主能選擇玩法。')
+      demand(!world.started, '故事開始後不能更改玩法。')
+      if (msg.mode === 'strawhat') world.mode = 'strawhat'
+      else delete world.mode
+      world.version++
+      this.store.save(world)
       return this.view(code, id)
     }
     if (msg.kind === 'character' || msg.kind === 'ready') {
@@ -458,6 +469,7 @@ export class Game {
     if (msg.kind === 'propose') {
       demand(world.proposals.length < 50, '提案數量已達本章上限。')
       demand(msg.type !== 'depart', '請在航海面板選航線。')
+      demand(world.mode !== 'strawhat' || msg.type === 'ordinary', '草帽一夥的大事由船長魯夫做主，只能提一般的決議。')
       if (msg.type === 'sellShip') {
         const blocked = shipSaleBlock(world)
         demand(!blocked, blocked ?? '')
@@ -600,6 +612,7 @@ export class Game {
       ...(world.seaEvent && (event => event && { seaEvent: { text: event.text, options: event.options.map((o, i) => (i + 1) + '. ' + o.label) } })(seaEvents.find(e => e.id === world.seaEvent!.id))),
       // The island chapter's scene waiting for the party: the classifier maps a described choice to its number.
       ...(chapterContext(world, islandAt(c.place)) && { chapter: chapterContext(world, islandAt(c.place)) }),
+      ...(crewContext(world) && { crew: crewContext(world) }),
       // What the world says about the party lately; passers-by may bring it up.
       legend: (world.legend ?? []).slice(-3).map(item => item.text),
     }
@@ -685,22 +698,24 @@ export class Game {
       const narrationContext = intent.kind === 'move' && result.spokeWith
         ? this.context(world, actorAt(world), { kind: 'talk', npc: result.spokeWith }, true) : before
       const text = result.rejected ? result.text + '\n\n' + this.sceneAnswer(world, actorAt(world), 'location') : result.text
+      const after: string[] = []
       this.store.transaction(() => {
         if (!result.rejected) {
           if (result.proposeCrew)
             world.proposals.push({ id, type: 'formCrew', title: '成立船團', votes: {}, passed: false })
-          const previousMinute = world.minute
           world.version++
-          world.minute += result.minutes ?? 0
-          // Canon events due by the new time fire inside the same transaction as the action.
-          const news = advanceTimeline(world)
+          // Canon events due by the new time fire inside the same transaction as the action; in the Straw Hat mode the
+          // story waits for an unfinished chapter, and the crew follows Luffy when he sails.
+          const { news, lines } = passTime(world, result.minutes ?? 0, this.store.roller(code, id + ':time'))
           // Waiting out the two years (or joining afterwards) is training too.
           const trained = catchUpTraining(world)
           this.store.save(world)
           for (const item of news) this.store.entry({ ...world, minute: item.minute }, null, 'world', item.text)
-          for (const line of trained) this.store.entry(world, null, 'world', line)
+          after.push(...lines, ...trained)
         }
         this.store.entry(world, result.announce ? null : job.actor, 'result', text, id)
+        // What followed the action (the crew sailing with Luffy, the two years) reads after it.
+        for (const line of after) this.store.entry(world, null, 'world', line)
         const story = result.free
           ? { free: true, outcome: result.text, chronicle: world.chronicle ?? [], recent: this.recentStory(world, job.actor) } : {}
         this.store.outcome(code, id, text, !!result.announce, { ...narrationContext, ...story, input: job.text, question }, narrate)

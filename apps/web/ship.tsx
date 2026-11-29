@@ -73,16 +73,18 @@ export function ShipPanel({ world, player, suggest }: PanelProps) {
   const atYard = !!yard && sameIsland(ship, c.place)
   const wright = shipwright(world)
   const hold = Object.entries(ship.hold ?? {}).filter(([, n]) => n > 0)
-  const bigger = atYard ? yard!.models.filter(id => models[id].price > model.price) : []
+  // Straw Hat mode: the ship is Luffy's; the crew helps keep her afloat but does not rebuild or rename her.
+  const own = world.mode !== 'strawhat'
+  const bigger = atYard && own ? yard!.models.filter(id => models[id].price > model.price) : []
   return <>
     <section className="card ship-card" aria-labelledby={title}>
       <ShipArt ship={ship}/>
       <header className="card-head">
         <h3 id={title}>{shipName(ship)}</h3>
-        {ship.name && <button type="button" className="light slim" aria-expanded={renaming} onClick={() => setRenaming(!renaming)}>改名</button>}
+        {ship.name && own && <button type="button" className="light slim" aria-expanded={renaming} onClick={() => setRenaming(!renaming)}>改名</button>}
       </header>
       <p className="hint">{model.label} · 停在{locations[ship.port]} · 出航 {ship.trips} 次</p>
-      {(!ship.name || renaming) && <form className="ship-name" onSubmit={e => { e.preventDefault(); if (name.trim()) { suggest('替船取名「' + name.trim() + '」'); setName(''); setRenaming(false) } }}>
+      {own && (!ship.name || renaming) && <form className="ship-name" onSubmit={e => { e.preventDefault(); if (name.trim()) { suggest('替船取名「' + name.trim() + '」'); setName(''); setRenaming(false) } }}>
         <label className="sr-only" htmlFor={title + 'name'}>船名</label>
         <input id={title + 'name'} maxLength={12} value={name} placeholder={ship.name ? '改成別的名字' : '替船取個名字'} onChange={e => setName(e.target.value)}/>
         <button type="submit" className="light" disabled={!name.trim()}>{ship.name ? '確定' : '取名'}</button>
@@ -90,7 +92,7 @@ export function ShipPanel({ world, player, suggest }: PanelProps) {
       <Bar label="船體" value={ship.hull} max={100} tone={ship.hull < 30 ? 'hp' : 'sea'}/>
       {crippled(ship) && <p className="hint">船體破損，航程多 25%。先修船吧。</p>}
       <Tiles items={[['航速', Math.round(shipSpeed(ship) * 10) / 10], ['座位', model.seats], ['木料', ship.wood], ['鍍膜', ship.coated ? '已鍍膜' : '沒有']]}/>
-      {!ship.coated && c.place === 'coatingYard' && islandAt(ship.port) === 'sabaody' && <button type="button" className="light wide" onClick={() => suggest('鍍膜')}>替船鍍膜（{beli(coatingPrice)}）</button>}
+      {own && !ship.coated && c.place === 'coatingYard' && islandAt(ship.port) === 'sabaody' && <button type="button" className="light wide" onClick={() => suggest('鍍膜')}>替船鍍膜（{beli(coatingPrice)}）</button>}
     </section>
 
     <Fold id="ship-hold" title="船艙與金庫" open meta={holdCount(ship) + '／' + model.hold}>
@@ -107,7 +109,8 @@ export function ShipPanel({ world, player, suggest }: PanelProps) {
       </More>}
     </Fold>
 
-    <Fold id="ship-parts" title="改裝" open meta={atYard ? yard!.name : '這裡不能改裝'}>
+    {!own && <p className="hint">這是草帽一夥的船。換船、改裝和鍍膜都照原作，由船長和船匠安排；你們可以幫忙修船、放東西進船艙。</p>}
+    {own && <Fold id="ship-parts" title="改裝" open meta={atYard ? yard!.name : '這裡不能改裝'}>
       <Rows>{shipParts.map(part => {
         const level = partLevel(ship, part)
         const full = level >= maxPart(ship)
@@ -120,7 +123,7 @@ export function ShipPanel({ world, player, suggest }: PanelProps) {
       })}</Rows>
       <p className="hint">{atYard ? yard!.name + '可以改裝到 ' + yard!.level + ' 級。' : '改裝和換船的地方：' + Object.keys(shipyards).map(place => locations[place as LocationId]).join('、') + '。'}
         {wright ? wright + '在船上：改裝便宜兩成、修船多修 15。' : '隊伍裡有船匠（玩家或夥伴，例如' + npcs.franky + '）時，改裝便宜兩成、修船多修 15。'}</p>
-    </Fold>
+    </Fold>}
     {bigger.length > 0 && <Fold id="ship-swap" title="換船" meta={bigger.length + ' 種'}>
       <Rows>{bigger.map(id => <Row key={id} title={models[id].label}
         note={<>{models[id].text}<br/>航速 {models[id].speed} · 座位 {models[id].seats} · 船艙 {models[id].hold} · 船體損傷 −{Math.round((1 - models[id].wear) * 100)}% · 改裝上限 {models[id].parts} 級{models[id].adamWood ? ' · 需要 ' + models[id].adamWood + ' 份亞當木' : ''}</>}>

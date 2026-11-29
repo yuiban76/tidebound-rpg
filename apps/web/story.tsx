@@ -21,6 +21,7 @@ import { DecisionsPanel } from './decisions.tsx'
 import { FruitStalls } from './fruit.tsx'
 import { CalendarPanel } from './calendar.tsx'
 import { LuffyPanel } from './luffy.tsx'
+import { CaptainPanel } from './captain.tsx'
 import { ShipPanel } from './ship.tsx'
 import { DiceTray } from './dice.tsx'
 import { FightTray } from './fight-tray.tsx'
@@ -236,6 +237,7 @@ export function Story({ view, send, history, connected, gap, review }: {
       {mapPage === 'land' ? <>
         <IslandMap world={world} player={player} onTravel={place => suggest('前往' + locations[place])} onCourse={onCourse}/>
         <HerePanel {...panelProps}/>
+        <CaptainPanel {...panelProps}/>
         <SagaPanel {...panelProps}/>
         <WarPanel {...panelProps}/>
         <IslandAdventure {...panelProps}/>
@@ -274,7 +276,7 @@ export function Story({ view, send, history, connected, gap, review }: {
       </Card>}
       <CalendarPanel world={world}/>
     </>,
-    luffy: () => <LuffyPanel {...panelProps}/>,
+    luffy: () => <><CaptainPanel {...panelProps}/><LuffyPanel {...panelProps}/></>,
   }
 
   return <div className={'game screen-' + screen}>
@@ -297,7 +299,7 @@ export function Story({ view, send, history, connected, gap, review }: {
     <nav className="screen-tabs" role="tablist" aria-label="切換畫面">
       <Tab icon="story" selected={screen === 'story'} onClick={() => setScreen('story')}
         badge={windows.reduce((sum, [id]) => sum + unread(id), 0)}>故事</Tab>
-      {sideTabs.map(([id, label]) => <Tab key={id} icon={id} selected={screen === id} badge={sideBadge[id]} onClick={() => pickSide(id)}>{label}</Tab>)}
+      {sideTabs.map(([id, label]) => [id, id === 'luffy' && world.mode === 'strawhat' ? '船長' : label] as const).map(([id, label]) => <Tab key={id} icon={id} selected={screen === id} badge={sideBadge[id]} onClick={() => pickSide(id)}>{label}</Tab>)}
     </nav>
 
     <div className="game-grid" ref={grid}>
@@ -374,7 +376,7 @@ export function Story({ view, send, history, connected, gap, review }: {
 
       <aside className="side-column" aria-label="資訊面板">
         <div className="side-tabs" role="tablist" aria-label="資訊分頁">
-          {sideTabs.map(([id, label]) => <Tab key={id} icon={id} selected={side === id} badge={sideBadge[id]} onClick={() => pickSide(id)}>{label}</Tab>)}
+          {sideTabs.map(([id, label]) => [id, id === 'luffy' && world.mode === 'strawhat' ? '船長' : label] as const).map(([id, label]) => <Tab key={id} icon={id} selected={side === id} badge={sideBadge[id]} onClick={() => pickSide(id)}>{label}</Tab>)}
         </div>
         <div className="side-body" key={side}>{panels[side]()}</div>
       </aside>

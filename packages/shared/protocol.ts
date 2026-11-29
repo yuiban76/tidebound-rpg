@@ -167,6 +167,8 @@ export const portraitLimit = 14_000
 export const messageSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('character'), character: characterInput }),
   z.strictObject({ kind: z.literal('ready'), ready: z.boolean(), agree: z.boolean() }),
+  // The host picks how the room plays before the story starts (world/strawhat.ts).
+  z.strictObject({ kind: z.literal('mode'), mode: z.enum(['free', 'strawhat']) }),
   z.strictObject({ kind: z.literal('sync'), after: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),
   z.strictObject({ kind: z.literal('history'), before: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }),
   z.strictObject({ kind: z.literal('act'), id: identifier, version: z.number().int().nonnegative(), text: text(1000) }),

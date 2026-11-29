@@ -170,7 +170,8 @@ const day = (n: number) => (n - 1) * 1440
  * After the two years everyone strong enough to matter fights with haki. */
 export function npcFoe(npc: NpcId, minute: number): Foe {
   const base = npcProfiles[npc]
-  const profile = base.tier >= 5 && minute >= day(803) ? { ...base, haki: true } : base
+  // After the two years the story's bosses fight with haki, as the players then do (tier 5 and up, and named bosses).
+  const profile = base.tier >= 4 && minute >= day(803) && base.faction !== 'civilian' ? { ...base, haki: true } : base
   const grown = npc === 'luffy' ? { ...profile, tier: minute >= day(849) ? 6 : minute >= day(25) ? 5 : profile.tier, ...(minute >= day(803) && { haki: true }) } : profile
   const bounty = npc === 'luffy' ? ([[849, 3_000_000_000], [831, 1_500_000_000], [816, 500_000_000], [803, 400_000_000], [48, 300_000_000], [25, 100_000_000], [8, 30_000_000]] as const).find(([d]) => minute >= day(d))?.[1] : grown.bounty
   return atLevel(foeFrom('npc:' + npc, npcs[npc], { ...grown, bounty }, npc), npcLevel(npc, minute), roleOf(grown.tier))

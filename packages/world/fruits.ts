@@ -156,8 +156,19 @@ export const fruitDamage = (fruit: FruitId | undefined, level: number) =>
 export const isLogia = (fruit: FruitId | undefined) => !!fruit && fruits[fruit].kind === 'logia'
 
 /** Starts the drift: the fruit is on the market after three days, and the paper says so. */
+/** Straw Hat mode: fruits whose canon story moves them on never drift back to the one who lost them (Ace's is reborn at Dressrosa). */
+export const storyFruitOwners: NpcId[] = ['ace', 'whitebeard']
+/** Straw Hat mode: how long a fruit nobody ate takes to find its way back to its owner. */
+export const fruitReturnDays = 3
+
 export function releaseFruit(world: World, id: FruitId, from: NpcId) {
   ;(world.fruitLost ??= {})[from] = true
+  // Straw Hat mode: a fruit nobody ate finds its way back to its owner after a few days (unless its story moves it on).
+  if (world.mode === 'strawhat' && !storyFruitOwners.includes(from)) {
+    ;(world.fruitReturns ??= []).push({ npc: from, at: world.minute + fruitReturnDays * 1440 })
+    queuePaper(world, '【報紙】傳聞' + npcs[from] + '失去的' + fruits[id].name + '下落不明。有人說，不出幾天它就會回到原主人身上。')
+    return
+  }
   ;(world.fruitStalls ??= []).push({ fruit: id, from, ready: world.minute + driftHours * 60 })
   queuePaper(world, '【報紙】傳聞' + npcs[from] + '身上的' + fruits[id].name + '流落在外，據說三天後會在夏波帝的人口拍賣所露面。')
 }

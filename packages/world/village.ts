@@ -306,6 +306,12 @@ export type World = {
   renown?: { marineHeat: number, islandRep: Partial<Record<IslandId, number>> }
   /** Turns off random sea encounters (quiet story stretches or tests). */
   calmSeas?: boolean
+  /** How the room plays (world/strawhat.ts): free adventure (default) or as members of Luffy's crew. */
+  mode?: 'free' | 'strawhat'
+  /** Straw Hat mode: fruits let go or left untouched, on their way back to the one who lost them, and when they arrive. */
+  fruitReturns?: { npc: NpcId, at: number }[]
+  /** Straw Hat mode: the canon minute at which the story was last held for an unfinished chapter (said once). */
+  heldAt?: number
   /** NPCs who joined the party (see world/companions.ts). Their place follows their leader. */
   companions?: Partial<Record<NpcId, Companion>>
   /** Which side the party took in the Summit War (see world/war.ts). */

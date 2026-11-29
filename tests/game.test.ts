@@ -1066,3 +1066,22 @@ test('自創招式可以帶效果、可以刪除；橫掃不能搭配連續攻�
   assert.deepEqual(game.room(code).members[0].character!.techniques, [])
   assert.throws(() => game.message(code, ids[0], { kind: 'forgetTechnique', name: '旋風斬' }), /沒有名為「旋風斬」的自創招式/)
 })
+
+test('草帽一夥的夥伴模式：房主在大廳選玩法，開局後在風車村港口跟魯夫一起；說「出航」就跟著他出海', async t => {
+  const { game, code, ids } = await withGame(t, 2)
+  const [host, guest] = ids
+  assert.throws(() => game.message(code, guest, { kind: 'mode', mode: 'strawhat' }), /只有房主能選擇玩法/)
+  game.message(code, host, { kind: 'mode', mode: 'strawhat' })
+  assert.equal(game.room(code).mode, 'strawhat')
+  ready(game, code, ids)
+  await game.start(code)
+  const world = game.room(code)
+  assert.equal(world.members[0].character!.place, 'dock')
+  assert.equal(world.ship?.name, '魯夫的小船')
+  assert.ok(game.store.entries(code).some(entry => entry.text.includes('你們也一起來吧')))
+  assert.throws(() => game.message(code, host, { kind: 'mode', mode: 'free' }), /故事開始後不能更改玩法/)
+  const id = submit(game, code, host, '出航')
+  await until(() => game.store.pending(code, id)?.phase === 'done' || game.room(code).members[0].character!.place === 'shellsTown')
+  assert.equal(game.room(code).members[1].character!.place, 'shellsTown', '另一位玩家也跟著上了船')
+  assert.ok(game.store.entries(code).some(entry => entry.text.includes('【出航】')))
+})

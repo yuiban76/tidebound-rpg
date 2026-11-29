@@ -125,7 +125,7 @@ export const luffyDoing: Record<string, Doing> = {
   ...luffyDoingAfterWar,
 }
 
-type LuffyWorld = Pick<World, 'members' | 'minute' | 'npcPlaces'> & Partial<Pick<World, 'timeline' | 'islandTasks' | 'npcDown' | 'defeated' | 'flags' | 'companions' | 'crew'>>
+type LuffyWorld = Pick<World, 'members' | 'minute' | 'npcPlaces'> & Partial<Pick<World, 'timeline' | 'islandTasks' | 'npcDown' | 'defeated' | 'flags' | 'companions' | 'crew' | 'mode'>>
 /** Where Luffy is right now and what he is up to, following what the players changed. */
 export function luffyNow(world: LuffyWorld) {
   const place = npcPlace(world, 'luffy')
@@ -136,7 +136,8 @@ export function luffyNow(world: LuffyWorld) {
   const note = stop ? luffyDoing[stopId(stop)] : setOut
   const since = stop ? minuteOf(stop.at) : minuteOf([1, 6])
   const left = passed.findLast(item => item.place && !cancelled(item) && !(item.skip && hasFlag(world, item.skip)))
-  const changed = note.instead?.find(option => flagsHold(world, option.when))
+  // In the Straw Hat mode the players are with him: nobody else got there first.
+  const changed = world.mode === 'strawhat' ? undefined : note.instead?.find(option => flagsHold(world, option.when))
   // A stop he skipped (see followLuffy) leaves him at sea.
   const skipped = !!stop?.place && !place
   const where = place ? locations[place] : changed?.where ?? note.where ?? (left ? '海上（剛離開' + islands[islandAt(left.place!)].name + '）' : '海上')

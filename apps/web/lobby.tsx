@@ -8,6 +8,7 @@ import { raceSummary } from '../../packages/world/races.ts'
 import { professions, startingSkills, weaponSkill } from '../../packages/world/professions.ts'
 import { MemberAvatar, PortraitPicker } from './portrait.tsx'
 import type { View } from './network.ts'
+import { modeAbout, modeLabels } from '../../packages/world/strawhat.ts'
 
 export function Field({ label, children }: { label: string, children: React.ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>
@@ -111,7 +112,14 @@ export function Lobby({ view, send, start, review, busy }: {
         </li>)}
       </ul>
       <div className="lobby-me"><PortraitPicker view={view} name={me.character?.name ?? ''} send={send}/><p className="hint">點圓圈換上自己的頭貼，遊戲中隨時能換。</p></div>
-      <p className="hint">你們原本就是朋友。其他共同行動或私交由當事人同意後決定。</p>
+      <fieldset className="mode-pick" disabled={!me.host || busy || view.world.started}>
+        <legend>玩法{me.host ? '' : '（由房主選）'}</legend>
+        {(['free', 'strawhat'] as const).map(mode => <label key={mode} className="mode-option" data-on={(view.world.mode ?? 'free') === mode || undefined}>
+          <input type="radio" name="mode" checked={(view.world.mode ?? 'free') === mode} onChange={() => void send({ kind: 'mode', mode }).catch(() => {})}/>
+          <span><strong>{modeLabels[mode]}</strong><small>{modeAbout[mode]}</small></span>
+        </label>)}
+      </fieldset>
+      <p className="hint">{view.world.mode === 'strawhat' ? '你們原本就是魯夫的朋友，今天要跟他一起出海。' : '你們原本就是朋友。其他共同行動或私交由當事人同意後決定。'}</p>
       <label className="check"><input type="checkbox" checked={confirm} disabled={me.ready} onChange={e => setConfirm(e.target.checked)}/> 我確認這段共同背景</label>
       <div className="button-row">
         <button className="light" disabled={busy || (!me.ready && (!me.approved || !confirm))} onClick={() => void send({ kind: 'ready', ready: !me.ready, agree: confirm }).catch(() => {})}>

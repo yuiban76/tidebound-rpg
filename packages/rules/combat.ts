@@ -1,6 +1,9 @@
 // General synchronous-round combat (spec §7): every NPC can be fought, sea encounters use the same rules.
 // The rules core rolls every die; the narrator only describes the committed result.
 import { settleChapterFight } from './chapters.ts'
+import { strawHatAllies } from './strawhat.ts'
+import { isStrawHat, luffyFight } from '../world/strawhat.ts'
+import { reunionMinute } from '../world/newworld.ts'
 import { bountyNews, payReward, settleBoard } from './sea-life.ts'
 import { phasesOf } from '../world/phases-boss.ts'
 import { addDeed, addLegend, regardCheck } from '../world/regard.ts'
@@ -9,7 +12,8 @@ import { crewOf } from '../world/crews.ts'
 import type { Faction } from '../world/foes.ts'
 import { locations, npcs } from '../shared/protocol.ts'
 import type { AttackStyle, NpcId } from '../shared/protocol.ts'
-import { npcFoe, tierNames, tierXp } from '../world/foes.ts'
+import { npcFoe, npcLevel, tierNames, tierXp } from '../world/foes.ts'
+import { skillCap } from '../world/skills.ts'
 import { crewmates, crews } from '../world/crews.ts'
 import type { Foe } from '../world/foes.ts'
 import { islandAt, islands } from '../world/sea.ts'
@@ -170,6 +174,7 @@ function startFight(world: World, place: Character['place'], foes: Foe[]): Comba
     foe.hp = foe.maxHp
     foe.strikes = participants.length
   }
+  toughenForCrew(world, place, foes, participants.length)
   return world.combat = { round: 1, place, participants, foes, choices: {} }
 }
 
@@ -554,7 +559,74 @@ function weakHint(foe: Foe) {
 type Victim = { name: string, def: number, hurt: (damage: number) => string | undefined, character?: Character, member?: Member, guarding?: boolean }
 
 /** Companions on the spot strike the weakest standing foe once each, after the players; they never need orders. */
+/** How many Straw Hats strike in a round. */
+export const alliesPerRound = 2
+/** How much harder the other side comes on for each Straw Hat striking beside the players. */
+export const crewToughen = { hp: .55, attack: 1, strikes: 0 }
+/** Share of a trained fighter's weapon skill the Straw Hats bring to a blow. */
+export const crewSkill = 1
+
+/** Straw Hats who strike this round: Luffy, and one more of his crew in turn. */
+function crewActing(world: World, place: string, round: number) {
+  const crew = strawHatAllies(world, place)
+  const others = crew.filter(npc => npc !== 'luffy')
+  return [...crew.includes('luffy') ? ['luffy' as const] : [], ...others.length ? [others[round % others.length]] : []].slice(0, alliesPerRound)
+}
+/** A logia body lets their blows through, except Luffy's rubber against lightning, and his haki after the two years. */
+const crewTouches = (world: World, npc: NpcId, foe: Foe) =>
+  !foe.logia || !!foe.exposed || (npc === 'luffy' && (foe.npc === 'enel' || world.minute >= reunionMinute))
+
+/**
+ * Straw Hat mode, crew against crew: for every Straw Hat able to hurt a foe, it comes on harder. The extra HP is
+ * measured against the players facing it (two Straw Hats beside one player triple the damage it takes; beside four,
+ * half again), so a fight is about as long as without them, and a little more dangerous.
+ */
+export function toughenForCrew(world: World, place: string, foes: Foe[], players: number) {
+  const acting = crewActing(world, place, 1)
+  if (!acting.length) return
+  for (const foe of foes) {
+    const touch = acting.filter(npc => crewTouches(world, npc, foe)).length
+    if (!touch) continue
+    foe.maxHp = Math.round(foe.maxHp * (1 + crewToughen.hp * touch / Math.sqrt(Math.max(1, players))))
+    foe.hp = foe.maxHp
+    foe.attack += crewToughen.attack
+    if (foe.tier >= 4 && crewToughen.strikes) foe.strikes = (foe.strikes ?? 1) + crewToughen.strikes
+  }
+}
+
+function crewStrikes(world: World, combat: Combat, roll: Roll, lines: string[]) {
+  const acting = crewActing(world, combat.place, combat.round)
+  if (!acting.length) return
+  const leaders = party(world).map(m => m.character!).filter(x => x.place === combat.place && x.hp > 0)
+  for (const npc of acting) {
+    const foe = standing(combat).sort((a, b) => a.hp - b.hp)[0]
+    if (!foe) return
+    // The Straw Hats are as strong as the story they are in: Luffy fights at the level of whoever he faces, the others
+    // halfway between that and the party, with the skill a trained fighter of that level has.
+    const base = npc === 'luffy' ? luffyFight : recruitable[npc]?.fight
+    if (!base) continue
+    const against = foe.npc ? npcLevel(foe.npc, world.minute) : foe.level ?? partyLevel(world)
+    const level = npc === 'luffy' ? Math.max(against, partyLevel(world)) : Math.round((against + partyLevel(world)) / 2)
+    const fight = { ...base, skill: base.skill + levelHit(level) + Math.round(skillCap(level) * crewSkill), bonus: base.bonus + levelDamage(level) }
+    // Luffy's rubber fists carry armament haki after the two years; before that a logia body lets them through.
+    if (!crewTouches(world, npc, foe)) {
+      lines.push(npcs[npc] + '的' + fight.move + '穿過了' + foe.name + '的身體，自然系的能力讓攻擊沒有效果。')
+      continue
+    }
+    const hit = attackCheck(roll, { attr: fight.attr, skill: fight.skill + bestFx(leaders, 'allyHit'), def: defOf(foe), die: fight.die, bonus: fight.bonus + bestFx(leaders, 'allyDmg'),
+      armor: foe.armor, scaleBy: pct(bestFx(leaders, 'allyDmgPct')) })
+    foe.hp = Math.max(0, foe.hp - hit.damage)
+    lines.push('【草帽一夥】' + npcs[npc] + '使出' + fight.move + '攻擊' + foe.name + '，D20 ' + hit.natural + '，合計 ' + hit.total + '／' + defOf(foe) +
+      (hit.hit ? '，傷害 ' + hit.damage + '。' + foe.name + ' HP ' + foe.hp + '／' + foe.maxHp + '。' : '，未命中。'))
+    if (!foe.hp) {
+      foe.down = true
+      lines.push(foe.name + '倒下了。')
+    }
+  }
+}
+
 function allyStrikes(world: World, combat: Combat, roll: Roll, lines: string[]) {
+  crewStrikes(world, combat, roll, lines)
   for (const npc of alliesAt(world, combat.place)) {
     const foe = standing(combat).sort((a, b) => a.hp - b.hp)[0]
     if (!recruitable[npc] || !foe) return
@@ -651,6 +723,8 @@ function victory(world: World, combat: Combat, lines: string[], lastHit: Map<str
       applyEffect(world, boss.effect)
       lines.push(boss.text)
     }
+    if (foe.down && isStrawHat(world) && topBoss(npc))
+      lines.push('【草帽一夥】' + npcs[npc] + '倒下了。不管最後一擊是誰，世人都會說：是草帽小子魯夫打倒了他。')
   }
   // What the beaten foes carried goes to whoever brought them down.
   for (const foe of beaten.filter(foe => foe.items)) {
@@ -848,6 +922,9 @@ const swayFor: Record<Faction, Legend['sway']> = {
 }
 
 /** Who remembers this fight and what the world hears: the beaten and their crew, then the island, then (if it made the paper) everyone. */
+/** The head of what the party fought: a villain whose fall changes the story, or a crew's captain. */
+const topBoss = (npc: NpcId) => !!bossDefeats[npc] || crewOf(npc)?.captain === npc
+
 function tellTheWorld(world: World, combat: Combat, beaten: Foe[], winners: Member[]) {
   if (!winners.length || combat.hunt || combat.sea) return
   const names = winners.map(m => m.character!.name).join('、')
@@ -858,7 +935,8 @@ function tellTheWorld(world: World, combat: Combat, beaten: Foe[], winners: Memb
     for (const mate of crewOf(npc) ? [crewOf(npc)!.captain, ...crewOf(npc)!.members.map(member => member.npc)] : [])
       if (mate !== npc) addDeed(world, mate, names + '一行人打倒了' + npcs[npc], -12, 'crew:' + npc, 24)
     // A boss, a captain with a bounty or a Marine officer makes the paper; small fry stay island talk.
-    addLegend(world, island, names + '一行人在' + islands[island].name + '打倒了' + npcs[npc], swayFor[foe.faction], foe.tier >= 4 || !!foe.bounty)
+    addLegend(world, island, isStrawHat(world) && topBoss(npc) ? '草帽一夥的船長魯夫在' + islands[island].name + '打倒了' + npcs[npc]
+      : names + '一行人在' + islands[island].name + '打倒了' + npcs[npc], swayFor[foe.faction], foe.tier >= 4 || !!foe.bounty)
   }
   for (const foe of combat.foes.filter(foe => foe.npc && foe.surrendered)) addLegend(world, island, names + '一行人在' + islands[island].name + '勸退了' + npcs[foe.npc!] + '，沒有下重手', { all: 3, civilian: 5 })
   if (combat.gate) {

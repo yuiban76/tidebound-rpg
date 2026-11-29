@@ -11,6 +11,7 @@ import { gateCrews } from '../packages/world/gates.ts'
 import { levelDamage, levelHit } from '../packages/world/growth.ts'
 import { skillCap } from '../packages/world/skills.ts'
 import { newWorld } from '../packages/world/village.ts'
+import { toughenForCrew } from '../packages/rules/combat.ts'
 import type { Member, World } from '../packages/world/village.ts'
 import type { IslandId, NpcId } from '../packages/shared/protocol.ts'
 import { character } from './fixtures.ts'
@@ -26,9 +27,11 @@ function seeded(seed: number) {
   }
 }
 
-function party(count: number, level: number) {
+function party(count: number, level: number, strawHat = false) {
   const world = newWorld('BALANCE001', 'host')
   world.started = true
+  // Straw Hat mode: Luffy (and whoever of his crew is with him by then) stands on the same island.
+  if (strawHat) { world.mode = 'strawhat'; world.npcPlaces = { luffy: 'square' } }
   world.members = Array.from({ length: count }, (_, i) => {
     const c = { ...makeCharacter({ ...character('甲乙丙丁'[i]), fighting: 'sword', profession: 'fighter' }), level, cap: 100, place: 'hill' as const }
     c.skillRanks['劍術'] = skillCap(level)
@@ -45,6 +48,7 @@ function party(count: number, level: number) {
 function fight(world: World, foes: Foe[], roll: (sides: number) => number) {
   const n = world.members.length
   for (const foe of foes) if (foe.npc && foe.tier >= 4 && n > 1) { foe.maxHp = foe.hp = Math.round(foe.maxHp * (1 + n) / 2); foe.strikes = n }
+  toughenForCrew(world, 'hill', foes, n)
   world.combat = { round: 1, place: 'hill', participants: world.members.map(m => m.id), foes, choices: {} }
   const online = new Set(world.members.map(m => m.id))
   for (let round = 0; world.combat && round < 60; round++)
@@ -52,10 +56,14 @@ function fight(world: World, foes: Foe[], roll: (sides: number) => number) {
       resolve(world, m, { kind: 'attack', style: m.character!.sta >= 5 ? 'advanced' : 'normal' }, '', roll, online)
   return world.members.some(m => m.character!.hp > 0)
 }
-function winRate(count: number, level: number, foes: () => Foe[], seed: number, trials = 120) {
+function winRate(count: number, level: number, foes: () => Foe[], seed: number, trials = 120, strawHat = false, minute = 0) {
   const roll = seeded(seed)
   let wins = 0
-  for (let i = 0; i < trials; i++) if (fight(party(count, level), foes(), roll)) wins++
+  for (let i = 0; i < trials; i++) {
+    const world = party(count, level, strawHat)
+    world.minute = minute
+    if (fight(world, foes(), roll)) wins++
+  }
   return wins / trials
 }
 const after = 900 * 1440
@@ -136,4 +144,35 @@ test('頭目分階段：HP 掉到一半時轉折，數值跟著變，戰況裡�
   assert.match(text, /【轉折】羅布・路基的身體鼓脹開來，變成巨大的豹人型/)
   assert.ok(foe.def > def && foe.bonus > bonus)
   assert.ok((foe.phase ?? 0) >= 1, '一擊打到四分之一以下時，兩個階段會一起轉折')
+})
+
+test('草帽版：魯夫和夥伴一起出手，對手跟著變強，整體比自由冒險難一點，但不會打不贏', () => {
+  let free = 0, crew = 0
+  const cases: [NpcId, number][] = [['arlong', 8], ['lucci', 48], ['moria', 56], ['katakuri', 831], ['kaido', 849]]
+  for (const [npc, day] of cases) {
+    const minute = (day - 1) * 1440
+    const L = npcLevel(npc, minute)
+    const boss = () => [npcFoe(npc, minute)]
+    for (const n of [1, 2, 4]) {
+      const a = winRate(n, L, boss, 40 + n, 80, false, minute)
+      const b = winRate(n, L, boss, 40 + n, 80, true, minute)
+      free += a
+      crew += b
+      assert.ok(n === 1 || b > .1, `${npc} ${n} 人在草帽版還打得贏（${b}）`)
+    }
+  }
+  const gap = (free - crew) / (cases.length * 3)
+  assert.ok(gap > .04 && gap < .25, '草帽版平均難 ' + Math.round(gap * 100) + ' 個百分點')
+})
+
+test('艾涅爾怕橡膠：草帽版裡魯夫打得到他；兩年前碰不到自然系的夥伴，不會讓對手白白變強', () => {
+  const minute = 32 * 1440
+  const world = party(1, 37, true)
+  world.minute = minute
+  const enel = [npcFoe('enel', minute)], croc = [npcFoe('crocodile', minute)]
+  const [hp1, hp2] = [enel[0].maxHp, croc[0].maxHp]
+  toughenForCrew(world, 'hill', enel, 1)
+  toughenForCrew(world, 'hill', croc, 1)
+  assert.ok(enel[0].maxHp > hp1, '魯夫碰得到艾涅爾，他跟著變強')
+  assert.equal(croc[0].maxHp, hp2, '沒有人碰得到沙子，克洛克達爾不必變強')
 })

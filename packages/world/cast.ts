@@ -115,10 +115,10 @@ export const castPeople: Record<CastId, CastPerson> = {
 // [tier, faction] follow the canon tiers in foes.ts: 0 civilian … 6 legend.
 export const castProfiles: Record<CastId, CastProfile> = {
   dadan: { tier: 2, faction: 'bandit' }, koby: { tier: 1, faction: 'civilian' }, nami: { tier: 1, faction: 'civilian' },
-  buggy: { tier: 3, faction: 'pirate', bounty: 15_000_000 }, tashigi: { tier: 3, faction: 'marine' },
+  buggy: { tier: 4, faction: 'pirate', bounty: 15_000_000 }, tashigi: { tier: 3, faction: 'marine' },
   gin: { tier: 3, faction: 'pirate', bounty: 7_000_000 }, krieg: { tier: 4, faction: 'pirate', bounty: 17_000_000 },
   mihawk: { tier: 6, faction: 'tyrant' }, dragon: { tier: 6, faction: 'pirate' },
-  galdino: { tier: 3, faction: 'pirate', bounty: 24_000_000 }, wapol: { tier: 3, faction: 'tyrant' },
+  galdino: { tier: 3, faction: 'pirate', bounty: 24_000_000 }, wapol: { tier: 4, faction: 'tyrant' },
   bonclay: { tier: 4, faction: 'pirate', bounty: 32_000_000 },
   kokoro: { tier: 1, faction: 'civilian' }, paulie: { tier: 2, faction: 'civilian' },
   kaku: { tier: 4, faction: 'government' }, kalifa: { tier: 3, faction: 'government' }, blueno: { tier: 4, faction: 'government' },
