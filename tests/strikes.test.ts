@@ -7,7 +7,7 @@ import { makeCharacter, resolve } from '../packages/rules/engine.ts'
 import { npcFoe } from '../packages/world/foes.ts'
 import { fruitMoves, fruitOf, fruits } from '../packages/world/fruits.ts'
 import type { FruitId } from '../packages/world/fruits.ts'
-import { effectOfMove, effects, fruitEffect, lineUp, npcStyle, pickStrikes, strikesIn } from '../packages/world/strikes.ts'
+import { effectOfMove, effects, fruitEffect, lineUp, npcStyle, pickStrikes, strikesIn, watches } from '../packages/world/strikes.ts'
 import type { Attacker } from '../packages/world/strikes.ts'
 import { diceIn } from '../packages/shared/dice.ts'
 import { newWorld } from '../packages/world/village.ts'
@@ -131,4 +131,21 @@ test('規則真的打出來的文字也讀得到', () => {
   const strikes = strikesIn(result.text, [c])
   assert.deepEqual(strikes.map(s => [s.from, s.to, s.side]), [['阿浪', '索隆', 'ours'], ['索隆', '阿浪', 'foe']])
   assert.equal(strikes[1].effect, 'threeSword')
+})
+
+test('戰鬥動畫只給參戰的人看：沒加入戰鬥的隊友只讀文字；不是戰鬥的公告大家都看', () => {
+  const world = newWorld('STRIKES002', 'host')
+  const [a, b] = [makeCharacter(character('阿浪')), makeCharacter(character('娜美'))]
+  a.level = 20
+  world.members[0].character = a
+  world.members.push({ id: 'guest', host: false, ready: true, agree: true, approved: true, character: b })
+  world.started = true
+  world.combat = { round: 1, place: a.place, participants: ['host'], foes: [npcFoe('zoro', 0)], choices: {} }
+  const rolls = [19, 4, 19, 6]
+  const round = resolve(world, world.members[0], { kind: 'attack' }, '', () => rolls.shift() ?? 19, new Set(['host', 'guest'])).text
+  assert.equal(watches(round, '阿浪', [a, b]), true, '出手的人看得到')
+  assert.equal(watches(round, '娜美', [a, b]), false, '沒加入戰鬥的人不用看')
+  assert.equal(watches('阿浪擺出防守架勢。', '阿浪', [a, b]), true)
+  const voyage = '小帆船從黎明島出航，航海 D20 12＋3＝15，越過平穩海面，耗時 3 小時。'
+  assert.equal(watches(voyage, '娜美', [a, b]), true, '出航的骰子大家都看')
 })

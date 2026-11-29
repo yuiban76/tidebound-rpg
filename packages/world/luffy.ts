@@ -110,18 +110,18 @@ export const luffyDoing: Record<string, Doing> = {
     then: [['sabaody', '揍飛了天龍人，正被海軍追捕。']] },
   '59-12': { text: '在夏波帝被大熊拍飛，沒有人知道他在哪裡。', where: '下落不明' },
   '61-10': { text: '落在女兒島，聽說哥哥艾斯要被處刑，正想辦法去救他。',
-    instead: [if_('task:impelDown', '落在女兒島，聽說哥哥艾斯已經逃出了推進城，鬆了一口氣。')] },
+    instead: [if_('aceFreed', '落在女兒島，聽說哥哥艾斯已經逃出了推進城，鬆了一口氣。')] },
   '63-8': { text: '偷偷躲在漢考克身邊，要潛入推進城救哥哥。', where: '漢考克搭乘的軍艦上',
-    instead: [if_('task:impelDown', '離開女兒島，正在打聽哥哥和夥伴們的下落。', '海上（剛離開女兒島）')] },
+    instead: [if_('aceFreed', '離開女兒島，正在打聽哥哥和夥伴們的下落。', '海上（剛離開女兒島）')] },
   '64-10': { text: '潛入推進城，要救哥哥艾斯。' },
   '66-8': { text: '中了麥哲倫的毒，在第五層撐著一口氣，還想往下走。' },
   '70-6': { text: '和逃犯們衝出推進城，正趕往馬林福特。', where: '搶來的軍艦上',
-    instead: [if_('task:impelDown', '正在打聽哥哥和夥伴們的下落。', '海上（剛離開女兒島）')] },
+    instead: [if_('aceFreed', '正在打聽哥哥和夥伴們的下落。', '海上（剛離開女兒島）')] },
   '72-15': { text: '從天而降，正一路衝向處刑台。' },
   '72-17': { text: '在處刑台前拼命，要救哥哥艾斯。', instead: [if_('war:pullAce', '和哥哥艾斯一起撤往海灣。')],
     then: [['warRescue', '救下了艾斯，兄弟倆正並肩殺向海灣。'], ['warAkainu', '抱著倒下的哥哥，再也說不出話來。']] },
   '72-20': { text: '頂上戰爭結束後，沒有人知道他去了哪裡。', where: '下落不明',
-    instead: [if_('task:impelDown', '沒有人知道他去了哪裡。', '下落不明')] },
+    instead: [if_('aceFreed', '沒有人知道他去了哪裡。', '下落不明')] },
   ...luffyDoingAfterWar,
 }
 
@@ -130,7 +130,8 @@ type LuffyWorld = Pick<World, 'members' | 'minute' | 'npcPlaces'> & Partial<Pick
 export function luffyNow(world: LuffyWorld) {
   const place = npcPlace(world, 'luffy')
   const passed = luffyRoute.filter(stop => minuteOf(stop.at) <= world.minute && world.timeline?.['luffy@' + stopId(stop)])
-  const cancelled = (stop: RouteStop) => !!stop.unless && stop.place !== place && world.islandTasks?.[stop.unless]?.stage === 'done'
+  const cancelled = (stop: RouteStop) => stop.place !== place &&
+    ((!!stop.unless && world.islandTasks?.[stop.unless]?.stage === 'done') || (!!stop.unlessFlag && hasFlag(world, stop.unlessFlag)))
   const stop = passed.findLast(item => !cancelled(item))
   const note = stop ? luffyDoing[stopId(stop)] : setOut
   const since = stop ? minuteOf(stop.at) : minuteOf([1, 6])

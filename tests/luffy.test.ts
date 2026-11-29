@@ -41,9 +41,9 @@ test('隊伍剛好在同一座島時會目擊魯夫出現，不在時不會收�
   assert.ok(!advanceTimeline(away).some(item => item.text.includes('戴草帽的少年魯夫出現')))
 })
 
-test('玩家先從推進城救出艾斯後，魯夫就不會去推進城與馬林福特處刑台', () => {
+test('舊存檔裡艾斯已經從推進城逃走：魯夫就不會去推進城與馬林福特處刑台', () => {
   const world = soloWorld('square')
-  world.islandTasks = { impelDown: { stage: 'done' } }
+  world.flags = { aceFreed: 1 }
   world.minute = at(64, 12)
   advanceTimeline(world)
   assert.notEqual(npcPlace(world, 'luffy'), 'impelGate')

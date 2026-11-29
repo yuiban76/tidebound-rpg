@@ -321,7 +321,7 @@ export const newWorldTimeline: CanonEvent[] = [
   { id: 'threeD2Y', at: [76, 12], island: 'marineford', title: '十六聲鐘響',
     text: '草帽小子和冥王雷利、甚平闖進戰後的馬林福特，敲響了十六聲的鐘，向大海默哀。他的手臂上寫著「3D2Y」：三天後的約定，改成兩年後。',
     effect: { facts: { luffy: '兩年。夥伴們，我們兩年後再見。' } },
-    changed: [{ by: 'impelDown', text: '草帽小子出現在馬林福特外海，向世界宣告他的夥伴們要先各自變強，兩年後再見。' }] },
+    changed: [{ when: ['aceFreed'], text: '草帽小子出現在馬林福特外海，向世界宣告他的夥伴們要先各自變強，兩年後再見。' }] },
   { id: 'newAdmiral', at: [120, 8], island: 'marineford', title: '新元帥誕生',
     text: '赤犬在與青雉的決鬥中勝出，成為海軍元帥；青雉離開了海軍。新的大將藤虎、綠牛被召進了海軍本部，本部也搬到了新世界。',
     effect: { move: { aokiji: null, sengoku: null }, roles: { akainu: '海軍元帥', aokiji: '前海軍大將', sengoku: '前海軍元帥', fujitora: '海軍大將「藤虎」' },
@@ -447,8 +447,8 @@ export const newWorldPhases: Record<string, EventPhases> = {
 
 /** Luffy after the war: two years on a lonely island, then the New World. */
 export const luffyAfterWar: RouteStop[] = [
-  { at: [74, 10], place: 'amazonForest', unless: 'impelDown' },
-  { at: [76, 12], place: 'oris', unless: 'impelDown', facts: '他回到戰後的馬林福特，敲響十六聲鐘，手臂上寫著「3D2Y」。' },
+  { at: [74, 10], place: 'amazonForest', unlessFlag: 'aceFreed' },
+  { at: [76, 12], place: 'oris', unlessFlag: 'aceFreed', facts: '他回到戰後的馬林福特，敲響十六聲鐘，手臂上寫著「3D2Y」。' },
   { at: [76, 14], place: null, facts: '他和冥王雷利在無人島修行，兩年後要和夥伴們在夏波帝重聚。' },
   { at: reunion, place: 'sabaodyGrove', facts: '兩年了，他說夥伴們一定都變得很強。' },
   { at: [804, 16], place: null },

@@ -19,7 +19,7 @@ const marinePay = 50_000
 export function resolveWar(world: World, actor: Member, intent: WarIntent, roll: Roll) {
   const c = actor.character!
   if (islandAt(c.place) !== 'marineford') return stop('頂上戰爭的事要在馬林福特才能決定。')
-  if (hasFlag(world, 'task:impelDown')) return stop('推進城的大脫獄讓處刑延後了，馬林福特不會開戰。')
+  if (hasFlag(world, 'aceFreed')) return stop('艾斯已經從推進城逃走，處刑延後了，馬林福特不會開戰。')
   if (world.timeline?.warEnds) return stop('頂上戰爭已經落幕了。')
 
   if (intent.side) {

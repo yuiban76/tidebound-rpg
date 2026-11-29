@@ -156,8 +156,8 @@ export const castProfiles: Record<CastId, CastProfile> = {
     [id, { tier: mate.tier, faction: mate.faction, ...(mate.bounty && { bounty: mate.bounty }), ...(mate.logia && { logia: true }), ...(crewmateHaki(mate) && { haki: true }) }])),
 } as Record<CastId, CastProfile>
 
-/** The Impel Down breakout (an island quest the players can finish) calls the war off. */
-const noWar = ['task:impelDown']
+/** Saves from before the breakout followed the story: there, freeing Ace at Impel Down called the war off. */
+const noWar = ['aceFreed']
 /** On the Summit War battlefield from `hour` on Day 72 until the evening. */
 const war = (hour: number, place: LocationId, facts: string): CastStop[] =>
   [{ at: [72, hour], place, facts, unless: noWar }, { at: [72, 21], place: null }]

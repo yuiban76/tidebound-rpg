@@ -25,7 +25,7 @@ import { ShipPanel } from './ship.tsx'
 import { DiceTray } from './dice.tsx'
 import { FightTray } from './fight-tray.tsx'
 import type { Vital } from './fight-tray.tsx'
-import { lineUp, pickStrikes, strikesIn } from '../../packages/world/strikes.ts'
+import { lineUp, pickStrikes, strikesIn, watches } from '../../packages/world/strikes.ts'
 import { companionIds, companionMaxHp } from '../../packages/world/companions.ts'
 import { diceIn } from '../../packages/shared/dice.ts'
 import { partLevel } from '../../packages/world/ships.ts'
@@ -105,8 +105,9 @@ export function Story({ view, send, history, connected, gap, review }: {
   const attackers = party(view.world).map(m => m.character!)
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const blows = (text: string) => attackOn && !still ? strikesIn(text, attackers, view.world.fruitLost) : []
+  const myName = view.world.members.find(m => m.id === player)?.character?.name ?? ''
   const waiting = diceOn || attackOn ? view.entries.filter(entry => entry.seq > rolled && entry.type === 'result' &&
-    (entry.actor === null || entry.actor === player) && (diceOn && diceIn(entry.text).length > 0 || blows(entry.text).length > 0)) : []
+    (entry.actor === player || (entry.actor === null && watches(entry.text, myName, attackers, view.world.fruitLost))) && (diceOn && diceIn(entry.text).length > 0 || blows(entry.text).length > 0)) : []
   // After a reconnect the missed rolls are old news.
   const rolling = waiting.length <= 3 ? waiting[0] : undefined
   const backlog = waiting.length > 3 ? waiting.at(-1)!.seq : 0

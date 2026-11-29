@@ -77,8 +77,8 @@ export const sideAllies: Record<Exclude<WarSide, 'none'>, NpcId[]> = {
   marine: ['sengoku', 'garp', 'akainu', 'aokiji', 'kizaru', 'koby', 'tashigi', 'helmeppo', 'smoker'],
 }
 
-/** Stage events, in order. `skip` makes a stage pass silently when the war never happened (the players emptied Impel Down). */
-const noWar = ['task:impelDown']
+/** Stage events, in order. `skip` makes a stage pass silently when the war never happened (an old save where Ace was freed). */
+const noWar = ['aceFreed']
 const all = (...flags: string[]) => flags.map(warFlag)
 
 /** The last event's text is built from three independent outcomes, so every combination has its own ending. */

@@ -226,6 +226,8 @@ export type PaperItem = { minute: number, due: number, text: string, island?: Is
 
 export type World = {
   code: string
+  /** The Impel Down breakout follows the story (Ace is not freed); older saves were converted once. */
+  impelCanon?: true
   /** Islands whose guard crew the party has beaten (world/gates.ts). */
   gates?: Partial<Record<IslandId, true>>
   /** The furthest sea the party has reached; it sets the level cap. */
@@ -411,6 +413,11 @@ export function normalizeWorld(world: World): World {
     applyRace(c)
   }
   dropRemovedContent(world)
+  // The Impel Down breakout used to free Ace. Saves that finished it keep that history; the quest now follows the story.
+  if (!world.impelCanon) {
+    if (world.islandTasks?.impelDown?.stage === 'done') (world.flags ??= {}).aceFreed ??= world.minute
+    world.impelCanon = true
+  }
   // The Water 7 stages were added later: what already lies in an old save's past is history, not news.
   if (!world.sagaVersion) {
     for (const event of [...water7Stages, ...water7Aftermath]) {

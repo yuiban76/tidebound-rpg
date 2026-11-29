@@ -3,6 +3,7 @@
 import { npcs } from '../shared/protocol.ts'
 import type { NpcId, Weapon } from '../shared/protocol.ts'
 import type { DiceRoll } from '../shared/dice.ts'
+import { diceIn } from '../shared/dice.ts'
 import { recruitable } from './companions.ts'
 import { fruitMoves, fruitOf, fruits } from './fruits.ts'
 import type { FruitId } from './fruits.ts'
@@ -200,4 +201,17 @@ export function lineUp(rolls: DiceRoll[], strikes: Strike[], players: string[], 
   const there = new Set([...ours, ...foes].map(one => one.name))
   // A blow needs both names on the tray to fly between.
   return { ours, foes, more, strikes: strikes.filter(strike => there.has(strike.from) && there.has(strike.to)) }
+}
+
+/**
+ * Whether a result announced to everyone is for this player to watch as an animation. A fight round goes out to the
+ * whole party, but only those in the fight see its dice and blows; the others just read it. Anything that is not a
+ * fight (a voyage, a shared roll) everyone watches.
+ */
+export function watches(text: string, me: string, players: Attacker[], lost?: Partial<Record<NpcId, true>>) {
+  const hits = strikesIn(text, players, lost)
+  const swings = diceIn(text).filter(roll => roll.blow)
+  if (!hits.length && !swings.length) return true
+  return hits.some(hit => hit.from === me || hit.to === me) || swings.some(roll => roll.label.split(' → ').includes(me)) ||
+    text.split(/\n/).some(line => line.startsWith(me))
 }

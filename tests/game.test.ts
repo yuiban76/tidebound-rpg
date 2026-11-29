@@ -993,7 +993,7 @@ test('偉大航路：需記錄指針、單向航線、衝天海流要先抓南�
   assert.match(await play('出海前往空島'), /要先完成「南方鳥」/)
 })
 
-test('高難度委託有等級與日期門檻；推進城救出艾斯後，頂上戰爭改寫且馬林福特委託不再發生', async t => {
+test('高難度委託有等級與日期門檻；推進城大脫獄照原作：艾斯已被押走，放出甚平等人後頂上戰爭照常發生', async t => {
   const { game, code, ids } = await withGame(t)
   ready(game, code, ids)
   await game.start(code)
@@ -1006,27 +1006,24 @@ test('高難度委託有等級與日期門檻；推進城救出艾斯後，頂�
   }
   setUp(world => { world.members[0].character!.place = 'impelLevel5' })
   assert.match(await play('接下伊娃可夫的計畫'), /還沒有相關的動靜/)
-  setUp(world => { world.minute = (53 - 1) * 1440 + 8 * 60 })
+  // Ace is taken to Marineford on Day 70 at 08:00; the breakout starts after that, as in the story.
+  setUp(world => { world.minute = (70 - 1) * 1440 + 9 * 60 })
   assert.match(await play('接下伊娃可夫的計畫'), /建議等級 7，隊伍最高等級 1/)
   setUp(world => { world.members[0].character!.level = 7 })
-  assert.match(await play('接下伊娃可夫的計畫'), /無限地獄/)
-  // Rejected actions never move the clock; the accepted one fires every event due by Day 53.
-  assert.equal(game.room(code).npcPlaces?.ace, 'impelLevel6')
+  assert.match(await play('接下伊娃可夫的計畫'), /已經被押往馬林福特[\s\S]*甚平和克洛克達爾/)
+  assert.equal(game.room(code).npcPlaces?.ace, 'scaffold')
   await play('前往推進城第六層')
-  for (let i = 0; i < 10 && game.room(code).islandTasks?.impelDown?.stage !== 'found'; i++) await play('闖入無限地獄')
+  for (let i = 0; i < 10 && game.room(code).islandTasks?.impelDown?.stage !== 'found'; i++) await play('到無限地獄放出甚平')
   assert.equal(game.room(code).islandTasks?.impelDown?.stage, 'found')
   await play('前往推進城第五層')
-  assert.match(await play('和艾斯一起逃出'), /艾斯重獲自由[\s\S]*獲得 600 XP/)
-  assert.equal(game.room(code).npcPlaces?.ace, null)
+  assert.match(await play('和逃犯們一起衝出推進城'), /衝出正義之門[\s\S]*獲得 \d+ XP/)
+  assert.equal(game.room(code).npcPlaces?.ace, 'scaffold', '艾斯還在處刑台上')
+  assert.equal(game.room(code).flags?.aceFreed, undefined)
 
-  // Warnings on an island the party is standing on cut a long wait short, so keep waiting until the war is over.
-  for (let i = 0; i < 5; i++) await play('等待 10 天')
+  // The war happens as in the story.
+  for (let i = 0; i < 3; i++) await play('等待 24 小時')
   const world = game.room(code)
-  for (const id of ['execution', 'aceTransfer', 'warBegins', 'warEnds']) assert.equal(world.timeline?.[id], 'changed', id)
-  assert.equal(world.npcPlaces?.ace, null)
-  assert.notEqual(world.npcPlaces?.whitebeard, 'marinefordBay')
-  setUp(world => { world.members[0].character!.place = 'marinefordBay'; world.members[0].character!.level = 9 })
-  assert.match(await play('加入白鬍子的救援'), /不會再發生/)
+  for (const id of ['warBegins', 'warEnds']) assert.equal(world.timeline?.[id], 'canon', id)
 })
 
 test('多人時只有全隊在線且同地才能一起等待', async t => {

@@ -203,7 +203,7 @@ export const eventPhases: Record<string, EventPhases> = {
   execution: {
     omen: '海軍本部的通訊兵連夜發出密電，有大事要宣布。',
     warn: '海軍本部公布了公告，頭條就是火拳艾斯的處刑日。',
-    shifts: [{ when: ['task:impelDown'], hours: 72 }],
+    shifts: [{ when: ['aceFreed'], hours: 72 }],
   },
   aceTransfer: {
     omen: '推進城的獄卒傳出消息：最底層的死刑犯要被轉移了。',
@@ -212,7 +212,7 @@ export const eventPhases: Record<string, EventPhases> = {
   warBegins: {
     omen: '世界各地的海賊與海軍都收到了消息：馬林福特將發生史上最大的戰事。',
     warn: '馬林福特外海的海面沸騰了，白鬍子的大艦隊逼近。',
-    shifts: [{ when: ['task:impelDown'], hours: 24 }],
+    shifts: [{ when: ['aceFreed'], hours: 24 }],
   },
   // The war day's stages: heard only on Marineford, two hours and one hour ahead, so the party knows what is coming next.
   warSquard: {

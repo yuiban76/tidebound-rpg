@@ -231,7 +231,8 @@ export function resolveIslandTask(world: World, actor: Member, intent: TaskInten
   const task = world.islandTasks?.[island]
   if (task?.stage === 'done') return stop('這項島上事件已處理完畢。')
   if (task?.stage === 'closed') return stop('「' + story.title + '」已經落幕，這件事由別人了結了。')
-  if (story.blockedBy && world.islandTasks?.[story.blockedBy]?.stage === 'done')
+  // An old save where Ace was freed at Impel Down: there is nobody on the scaffold to save.
+  if ((story.blockedBy && world.islandTasks?.[story.blockedBy]?.stage === 'done') || (island === 'marineford' && hasFlag(world, 'aceFreed')))
     return stop('情勢已經改變，「' + story.title + '」不會再發生了。')
   if (intent.step === 'accept') {
     if (island === 'marineford' && world.warSide === 'marine') return stop('你們站在海軍這邊，不會去救艾斯。')

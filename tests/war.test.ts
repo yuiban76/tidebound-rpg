@@ -5,9 +5,10 @@ import { test } from 'node:test'
 import type { LocationId } from '../packages/shared/protocol.ts'
 import { makeCharacter, resolve } from '../packages/rules/engine.ts'
 import { familiarIntent } from '../packages/world/explore.ts'
-import { setFlag } from '../packages/world/flags.ts'
+import { hasFlag, setFlag } from '../packages/world/flags.ts'
 import { advanceTimeline } from '../packages/world/timeline.ts'
-import { newWorld, npcPlace } from '../packages/world/village.ts'
+import { newWorld, normalizeWorld, npcPlace } from '../packages/world/village.ts'
+import { islandStories } from '../packages/world/sea.ts'
 import type { Member, World } from '../packages/world/village.ts'
 import { warFlag, warMinute } from '../packages/world/war.ts'
 import { character } from './fixtures.ts'
@@ -108,9 +109,9 @@ test('站在海軍這邊守住處刑台：救援失敗，處刑如期執行', ()
   assert.match(heard, /處刑如期執行/)
 })
 
-test('推進城大脫獄後沒有戰爭：各階段安靜地略過，不會出現戰況新聞', () => {
+test('舊存檔裡艾斯已經逃出推進城就沒有戰爭：各階段安靜地略過，不會出現戰況新聞', () => {
   const { world } = battlefield()
-  world.islandTasks = { impelDown: { stage: 'done' } }
+  world.flags = { ...world.flags, aceFreed: 1 }
   const heard = until(world, 21)
   assert.doesNotMatch(heard, /傘下船長的刀|包圍牆升起|岩漿拳/)
   assert.equal(world.timeline?.warSquard, 'changed')
@@ -146,13 +147,27 @@ test('點名：推進城關著原作的犯人，戰爭當天每個人照原作�
   assert.equal(where('shanks'), 'marinefordBay')
 })
 
-test('推進城大脫獄後沒有戰爭：逃犯和七武海都不會跑去馬林福特', () => {
+test('舊存檔裡艾斯已經逃出推進城就沒有戰爭：逃犯和七武海都不會跑去馬林福特', () => {
   const world = newWorld('ROLLCALL02', 'host')
-  world.islandTasks = { impelDown: { stage: 'done' } }
+  world.flags = { aceFreed: 1 }
   world.minute = 71 * 1440 + 16 * 60
   advanceTimeline(world)
   for (const npc of ['crocodile', 'jinbe', 'hancock', 'moria', 'teach', 'sengoku'] as const) {
     const place = npcPlace(world, npc)
     assert.ok(!place || !['marinefordBay', 'oris', 'scaffold'].includes(place), npc + ' 不該在戰場')
   }
+})
+
+test('推進城大脫獄照原作：完成委託不會救出艾斯；只有舊存檔裡用舊委託救出的艾斯會保留那段改寫', () => {
+  const now = newWorld('IMPEL00001', 'host')
+  now.islandTasks = { impelDown: { stage: 'done' } }
+  now.impelCanon = true
+  normalizeWorld(now)
+  assert.equal(hasFlag(now, 'aceFreed'), false, '新的委託照原作，艾斯照樣被押走')
+  const old = newWorld('IMPEL00002', 'host')
+  old.minute = 60 * 1440
+  old.islandTasks = { impelDown: { stage: 'done' } }
+  normalizeWorld(old)
+  assert.equal(hasFlag(old, 'aceFreed'), true, '舊存檔已經救出艾斯：之後的世界照那樣走')
+  assert.equal(islandStories.impelDown!.availableFrom![0], 70, '艾斯被押走的那天才開始')
 })

@@ -189,7 +189,7 @@ function followLuffy(world: World, news: { minute: number, text: string }[], her
     const key = 'luffy@' + stop.at.join('-')
     if (at > world.minute || world.timeline?.[key]) continue
     ;(world.timeline ??= {})[key] = 'canon'
-    if (stop.unless && world.islandTasks?.[stop.unless]?.stage === 'done') continue
+    if ((stop.unless && world.islandTasks?.[stop.unless]?.stage === 'done') || (stop.unlessFlag && hasFlag(world, stop.unlessFlag))) continue
     if (stop.skip && hasFlag(world, stop.skip)) {
       applyEffect(world, { move: { luffy: null }, ...(stop.skipFacts && { facts: { luffy: stop.skipFacts } }) })
       continue

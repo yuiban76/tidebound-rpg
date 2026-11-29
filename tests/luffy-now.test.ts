@@ -60,7 +60,7 @@ test('玩家改變了故事，行蹤也跟著改', () => {
 
   const free = scene()
   to(free, 60, 12)
-  free.islandTasks = { ...free.islandTasks, impelDown: { stage: 'done' } }
+  free.flags = { ...free.flags, aceFreed: 1 }
   assert.match(to(free, 65, 12).doing, /離開女兒島/)
   assert.equal(luffyNow(free).where, '海上（剛離開女兒島）')
   assert.doesNotMatch(to(free, 72, 18).doing, /處刑台|艾斯倒下/)

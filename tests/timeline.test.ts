@@ -93,7 +93,7 @@ test('改寫與提前延後：旗標讓結果、時間改變', () => {
   assert.equal(eventTime(world, canonTimeline.find(e => e.id === 'arlong')!), minuteOf([8, 16]))
   world.islandTasks = { cocoyasi: { stage: 'done' } }
   assert.equal(eventTime(world, canonTimeline.find(e => e.id === 'arlong')!), minuteOf([8, 16]) - 8 * 60)
-  world.islandTasks = { impelDown: { stage: 'done' } }
+  world.flags = { aceFreed: 1 }
   assert.equal(eventTime(world, canonTimeline.find(e => e.id === 'execution')!), minuteOf([60, 9]) + 72 * 60)
   // recruiting Zoro first changes what the canon story says
   const w2 = party('square')

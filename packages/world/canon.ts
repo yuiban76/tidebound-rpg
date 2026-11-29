@@ -347,15 +347,16 @@ export const canonStories: Record<CanonIslandId, IslandStory> = {
     dc: 15, minLevel: 6, check: { attr: 'WIL', skill: '說服' },
     samples: ['接下皇太后的請託', '覲見女帝', '回報皇太后'],
   },
+  // As in the story: Ace has already been taken to Marineford. The breakout frees the prisoners who go after him.
   impelDown: {
     title: '推進城大脫獄', guide: 'ivankov', meeting: 'impelLevel5', search: 'impelLevel6',
-    lead: '伊娃可夫說火拳艾斯被關在最下層的無限地獄，只有趁守衛換班才有機會。',
-    find: '你闖進無限地獄，打開了艾斯的鐐銬。',
-    close: '你們和伊娃可夫的人妖軍團一起衝出推進城，艾斯重獲自由。',
+    lead: '艾斯今天早上已經被押往馬林福特，伊娃可夫決定趁亂殺出去追上：先到最下層的無限地獄，把甚平和克洛克達爾放出來。',
+    find: '你在無限地獄打開了甚平和克洛克達爾的牢門。巴其、Mr.3 帶著一大群囚犯跟在後面，一路往上衝。',
+    close: '你們和伊娃可夫、甚平、巴其、Mr.3、克洛克達爾一起搶下海軍的軍艦，衝出正義之門，往馬林福特追了過去。',
     miss: '麥哲倫的毒霧逼得你退回第五層。', reward: 50_000, xp: 600,
-    dc: 17, retry: 2, searchMinutes: 30, minLevel: 7, availableFrom: [52, 8],
-    onDone: { move: { ace: null }, facts: { ace: '他從推進城脫逃了，下落成謎。', ivankov: '火拳小子平安逃出去了！人妖王國永遠不會忘記這場大脫獄！' } },
-    samples: ['接下伊娃可夫的計畫', '闖入無限地獄', '和艾斯一起逃出'],
+    dc: 17, retry: 2, searchMinutes: 30, minLevel: 7, availableFrom: [70, 8],
+    onDone: { facts: { ivankov: '大家都跟著草帽小子衝向馬林福特了！人妖王國永遠不會忘記這場大脫獄！' } },
+    samples: ['接下伊娃可夫的計畫', '到無限地獄放出甚平', '和逃犯們一起衝出推進城'],
   },
   marineford: {
     title: '頂上戰爭', guide: 'whitebeard', meeting: 'marinefordBay', search: 'scaffold',
@@ -363,7 +364,7 @@ export const canonStories: Record<CanonIslandId, IslandStory> = {
     find: '你衝上處刑台，在刀落下之前斬斷了艾斯的海樓石鐐銬。',
     close: '你們護著艾斯殺出包圍，白鬍子海賊團的船接應你們撤離。',
     miss: '海軍大將的攻擊把你轟下了處刑台。', reward: 0, xp: 800,
-    dc: 18, retry: 2, searchMinutes: 30, minLevel: 9, availableFrom: [72, 12], blockedBy: 'impelDown',
+    dc: 18, retry: 2, searchMinutes: 30, minLevel: 9, availableFrom: [72, 12],
     onDone: { move: { ace: null, whitebeard: null } },
     samples: ['加入白鬍子的救援', '衝上處刑台', '護送艾斯撤離'],
   },
@@ -374,6 +375,8 @@ export const canonStories: Record<CanonIslandId, IslandStory> = {
 /** One step of Luffy's own voyage: where he is from that moment (null: at sea), and what he can tell people. */
 export type RouteStop = {
   at: [number, number], place: LocationId | null, facts?: string, unless?: IslandId
+  /** A flag (see flags.ts) that, when it holds, cancels the stop like a finished `unless` quest. */
+  unlessFlag?: string
   /** Who joins his crew at this stop. If the players recruited them first, the story shows the gap instead. */
   joins?: NpcId
   /** A flag (see flags.ts); when it holds he skips this stop and stays at sea with `skipFacts`. */
@@ -437,11 +440,11 @@ export const luffyRoute: RouteStop[] = [
   { at: [59, 12], place: null, facts: '在夏波帝被巴索羅繆・大熊打散，下落不明。' },
   { at: [61, 10], place: 'kujaCastle', facts: '被大熊打飛到女兒島，聽說哥哥艾斯要被處刑，急著去救他。' },
   { at: [63, 8], place: null },
-  { at: [64, 10], place: 'impelGate', unless: 'impelDown' },
-  { at: [66, 8], place: 'impelLevel5', unless: 'impelDown' },
+  { at: [64, 10], place: 'impelGate', unlessFlag: 'aceFreed' },
+  { at: [66, 8], place: 'impelLevel5', unlessFlag: 'aceFreed' },
   { at: [70, 6], place: null },
-  { at: [72, 15], place: 'oris', unless: 'impelDown', facts: '他和推進城的逃犯們從天而降，一路喊著哥哥的名字衝向處刑台。' },
-  { at: [72, 17], place: 'scaffold', unless: 'impelDown' },
+  { at: [72, 15], place: 'oris', unlessFlag: 'aceFreed', facts: '他和推進城的逃犯們從天而降，一路喊著哥哥的名字衝向處刑台。' },
+  { at: [72, 17], place: 'scaffold', unlessFlag: 'aceFreed' },
   { at: [72, 20], place: null, facts: '頂上戰爭結束後，他的消息暫時斷了。' },
   ...luffyAfterWar,
 ]
@@ -556,21 +559,21 @@ export const canonTimeline: CanonEvent[] = [
     text: '草帽一夥在夏波帝被王下七武海巴索羅繆・大熊擊散到世界各地。' },
   { id: 'execution', at: [60, 9], island: 'marineford', title: '公開處刑公告',
     text: '海軍本部宣布：將在馬林福特公開處刑火拳艾斯。白鬍子海賊團的動向成了全世界的焦點。',
-    changed: [{ by: 'impelDown', text: '海軍本部原訂公開處刑火拳艾斯，但推進城發生大脫獄，處刑被迫無限期延後。' }] },
+    changed: [{ when: ['aceFreed'], text: '海軍本部原訂公開處刑火拳艾斯，但推進城發生大脫獄，處刑被迫無限期延後。' }] },
   { id: 'aceTransfer', at: [70, 8], island: 'impelDown', title: '押送處刑台',
     text: '火拳艾斯從推進城被押往馬林福特的處刑台。',
-    effect: { move: { ace: 'scaffold' }, facts: { ace: '他被綁在馬林福特的處刑台上，說自己的人生沒有遺憾。' }, close: ['impelDown'] },
-    changed: [{ by: 'impelDown', text: '海軍原本要把火拳艾斯押往馬林福特，但他早已不在推進城的牢房裡。' }] },
+    effect: { move: { ace: 'scaffold' }, facts: { ace: '他被綁在馬林福特的處刑台上，說自己的人生沒有遺憾。' } },
+    changed: [{ when: ['aceFreed'], text: '海軍原本要把火拳艾斯押往馬林福特，但他早已不在推進城的牢房裡。' }] },
   { id: 'warBegins', at: [72, 12], island: 'marineford', title: '頂上戰爭爆發',
     text: '白鬍子海賊團率領大艦隊從海底浮出，殺到馬林福特；白鬍子一拳震出海嘯，青雉把整片海灣凍成冰面，頂上戰爭爆發！',
-    effect: { move: { whitebeard: 'marinefordBay' }, facts: { whitebeard: '他站在船頭，要海軍交出他的兒子艾斯。' } },
-    changed: [{ by: 'impelDown', text: '白鬍子海賊團與海軍在馬林福特外海對峙，但處刑台空無一人，雙方沒有全面開戰。' }] },
+    effect: { move: { whitebeard: 'marinefordBay' }, facts: { whitebeard: '他站在船頭，要海軍交出他的兒子艾斯。' }, close: ['impelDown'] },
+    changed: [{ when: ['aceFreed'], text: '白鬍子海賊團與海軍在馬林福特外海對峙，但處刑台空無一人，雙方沒有全面開戰。' }] },
   ...warStages,
   { id: 'warEnds', at: [72, 20], island: 'marineford', title: '頂上戰爭落幕',
     text: '火拳艾斯為保護弟弟而倒下，白鬍子站著迎來最後一刻，黑鬍子奪走了震震果實。紅髮香克斯現身，一句話讓雙方停手，頂上戰爭落幕，大海賊時代迎來新的轉折。',
     effect: { move: { ace: null, whitebeard: null }, facts: { teach: '他奪走了白鬍子的震震果實，在新世界掀起了風浪。' }, close: ['marineford'] },
     changed: [
-      { by: 'impelDown', text: '沒有處刑的馬林福特恢復平靜；逃出推進城的火拳艾斯下落成謎，世界局勢從此改寫。' },
+      { when: ['aceFreed'], text: '沒有處刑的馬林福特恢復平靜；逃出推進城的火拳艾斯下落成謎，世界局勢從此改寫。' },
       { when: ['war:holdScaffold', 'war:intercept'], text: '海軍守住了處刑台，處刑如期執行；白鬍子站著迎來最後一刻，黑鬍子奪走了震震果實。紅髮香克斯現身，一句話讓雙方停手，頂上戰爭落幕。',
         effect: { move: { ace: null, whitebeard: null }, facts: { teach: '他奪走了白鬍子的震震果實，在新世界掀起了風浪。' }, close: ['marineford'] } },
       ...warEndings,
