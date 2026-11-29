@@ -22,6 +22,7 @@ import { FruitStalls } from './fruit.tsx'
 import { CalendarPanel } from './calendar.tsx'
 import { LuffyPanel } from './luffy.tsx'
 import { CaptainPanel } from './captain.tsx'
+import { crewWithLuffy } from '../../packages/world/strawhat.ts'
 import { ShipPanel } from './ship.tsx'
 import { DiceTray } from './dice.tsx'
 import { FightTray } from './fight-tray.tsx'
@@ -264,7 +265,7 @@ export function Story({ view, send, history, connected, gap, review }: {
         </Row>)}</Rows>
       </Card>}
       <Segments label="船團內容" value={crewPage} onPick={setCrewPage}
-        options={[['ship', '船隻'], ['mates', '夥伴 ' + companionIds(world).length], ['votes', '決議', openVotes]]}/>
+        options={[['ship', '船隻'], ['mates', '夥伴 ' + (world.mode === 'strawhat' ? crewWithLuffy(world).length + 1 : companionIds(world).length)], ['votes', '決議', openVotes]]}/>
       {crewPage === 'ship' ? <ShipPanel {...panelProps}/>
         : crewPage === 'mates' ? <CompanionPanel {...panelProps}/>
         : <DecisionsPanel world={world} player={player} post={post} paused={paused}/>}

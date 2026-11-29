@@ -466,6 +466,8 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
           hurt: (damage: number) => hurtCompanion(world, npc, damage) ? npcs[npc] + '倒下了，需要休息一陣子。' : undefined,
         }] : []
       }),
+      // Straw Hat mode: the two Straw Hats in the fight this round stand in the line too, so the blows are shared.
+      ...crewTargets(world, combat),
     ]
     if (!targets.length) break
     const victim = targets.length === 1 ? targets[0] : targets[roll(targets.length) - 1]
@@ -562,13 +564,51 @@ type Victim = { name: string, def: number, hurt: (damage: number) => string | un
 /** How many Straw Hats strike in a round. */
 export const alliesPerRound = 2
 /** How much harder the other side comes on for each Straw Hat striking beside the players. */
-export const crewToughen = { hp: .55, attack: 1, strikes: 0 }
+export const crewToughen = { hp: .55, attack: 1, strikes: 1, gruntShare: .5 }
 /** Share of a trained fighter's weapon skill the Straw Hats bring to a blow. */
 export const crewSkill = 1
 
-/** Straw Hats who strike this round: Luffy, and one more of his crew in turn. */
-function crewActing(world: World, place: string, round: number) {
-  const crew = strawHatAllies(world, place)
+/** A Straw Hat's numbers in a fight: as strong as the story they are in. Luffy fights at the level of whoever he
+ * faces, the others halfway between that and the party, with the skill a trained fighter of that level has. */
+function crewFighter(world: World, npc: NpcId, against: number) {
+  const base = npc === 'luffy' ? luffyFight : recruitable[npc]?.fight
+  if (!base) return undefined
+  const level = npc === 'luffy' ? Math.max(against, partyLevel(world)) : Math.round((against + partyLevel(world)) / 2)
+  return {
+    ...base, skill: base.skill + levelHit(level) + Math.round(skillCap(level) * crewSkill), bonus: base.bonus + levelDamage(level),
+    def: base.def + levelDefense(level), hp: (base.hp + 4 * (level - 1)) * scale,
+  }
+}
+/** How strong the other side is, for the Straw Hats facing it: its strongest standing fighter. */
+const strongest = (world: World, combat: Combat) =>
+  Math.max(partyLevel(world), ...standing(combat).map(foe => foe.npc ? npcLevel(foe.npc, world.minute) : foe.level ?? 1))
+/** A Straw Hat's state in this fight (their HP; down once it runs out), kept with the fight's marks. */
+const crewMark = (combat: Combat, npc: NpcId) => marks(combat, '草帽:' + npc)
+const crewDown = (combat: Combat | undefined, npc: NpcId) => !!combat && (combat.marks?.['草帽:' + npc]?.down ?? 0) > 0
+
+/** The Straw Hats in the line this round, as targets for the other side. A fallen one is out for the rest of the fight. */
+function crewTargets(world: World, combat: Combat): Victim[] {
+  const level = strongest(world, combat)
+  return crewActing(world, combat.place, combat.round, combat).flatMap(npc => {
+    const fight = crewFighter(world, npc, level)
+    if (!fight) return []
+    const mark = crewMark(combat, npc)
+    mark.hp ??= fight.hp
+    return [{
+      name: npcs[npc], def: fight.def,
+      hurt: (damage: number) => {
+        mark.hp = Math.max(0, mark.hp - damage)
+        if (mark.hp > 0) return undefined
+        mark.down = 1
+        return '【草帽一夥】' + npcs[npc] + '倒下了，這場戰鬥沒辦法再出手。'
+      },
+    }]
+  })
+}
+
+/** Straw Hats who strike this round: Luffy, and one more of his crew in turn; whoever fell this fight sits it out. */
+function crewActing(world: World, place: string, round: number, combat?: Combat) {
+  const crew = strawHatAllies(world, place).filter(npc => !crewDown(combat, npc))
   const others = crew.filter(npc => npc !== 'luffy')
   return [...crew.includes('luffy') ? ['luffy' as const] : [], ...others.length ? [others[round % others.length]] : []].slice(0, alliesPerRound)
 }
@@ -590,24 +630,22 @@ export function toughenForCrew(world: World, place: string, foes: Foe[], players
     foe.maxHp = Math.round(foe.maxHp * (1 + crewToughen.hp * touch / Math.sqrt(Math.max(1, players))))
     foe.hp = foe.maxHp
     foe.attack += crewToughen.attack
-    if (foe.tier >= 4 && crewToughen.strikes) foe.strikes = (foe.strikes ?? 1) + crewToughen.strikes
+    // The Straw Hats in the line take blows too, so the other side swings more often: bosses once more for each of
+    // them, everyone else a share of that.
+    const extra = crewToughen.strikes * touch * (foe.tier >= 4 ? 1 : crewToughen.gruntShare)
+    foe.strikes = (foe.strikes ?? 1) + Math.floor(extra) + (extra % 1 >= .5 ? 1 : 0)
   }
 }
 
 function crewStrikes(world: World, combat: Combat, roll: Roll, lines: string[]) {
-  const acting = crewActing(world, combat.place, combat.round)
+  const acting = crewActing(world, combat.place, combat.round, combat)
   if (!acting.length) return
   const leaders = party(world).map(m => m.character!).filter(x => x.place === combat.place && x.hp > 0)
   for (const npc of acting) {
     const foe = standing(combat).sort((a, b) => a.hp - b.hp)[0]
     if (!foe) return
-    // The Straw Hats are as strong as the story they are in: Luffy fights at the level of whoever he faces, the others
-    // halfway between that and the party, with the skill a trained fighter of that level has.
-    const base = npc === 'luffy' ? luffyFight : recruitable[npc]?.fight
-    if (!base) continue
-    const against = foe.npc ? npcLevel(foe.npc, world.minute) : foe.level ?? partyLevel(world)
-    const level = npc === 'luffy' ? Math.max(against, partyLevel(world)) : Math.round((against + partyLevel(world)) / 2)
-    const fight = { ...base, skill: base.skill + levelHit(level) + Math.round(skillCap(level) * crewSkill), bonus: base.bonus + levelDamage(level) }
+    const fight = crewFighter(world, npc, foe.npc ? npcLevel(foe.npc, world.minute) : foe.level ?? partyLevel(world))
+    if (!fight) continue
     // Luffy's rubber fists carry armament haki after the two years; before that a logia body lets them through.
     if (!crewTouches(world, npc, foe)) {
       lines.push(npcs[npc] + '的' + fight.move + '穿過了' + foe.name + '的身體，自然系的能力讓攻擊沒有效果。')

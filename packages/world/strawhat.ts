@@ -30,10 +30,17 @@ const away: [NpcId[], Day, Day][] = [
   [['zoro', 'usopp', 'robin', 'franky'], [824, 12], [834, 10]],
 ]
 
+/** Everyone Luffy has won over by now (canon), in the order they joined. */
+export const crewJoined = (world: Pick<World, 'minute'>): NpcId[] =>
+  luffyRoute.filter(stop => stop.joins && minuteOf(stop.at) <= world.minute).map(stop => stop.joins!)
+/** Whether a Straw Hat is away from Luffy's side right now, and when they come back (undefined: for good). */
+export function crewAway(world: Pick<World, 'minute'>, npc: NpcId) {
+  const gone = away.find(([who, from, until]) => who.includes(npc) && world.minute >= minuteOf(from) && world.minute < minuteOf(until))
+  return gone && { until: gone[2][0] > 9_000 ? undefined : minuteOf(gone[2]) }
+}
 /** The Straw Hats at Luffy's side right now: everyone who has joined by now (canon) and is not away. */
 export function crewWithLuffy(world: Pick<World, 'minute'>): NpcId[] {
-  const joined = luffyRoute.filter(stop => stop.joins && minuteOf(stop.at) <= world.minute).map(stop => stop.joins!)
-  return joined.filter(npc => !away.some(([who, from, until]) => who.includes(npc) && world.minute >= minuteOf(from) && world.minute < minuteOf(until)))
+  return crewJoined(world).filter(npc => !crewAway(world, npc))
 }
 
 /** How Luffy fights beside the players (the others use their companion profiles in companions.ts). */

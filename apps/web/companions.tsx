@@ -3,7 +3,8 @@ import { islandStories } from '../../packages/world/sea.ts'
 import { companionIds, companionMaxHp, companionDown, companionSlots, maxCrew, recruitable, recruitableAt } from '../../packages/world/companions.ts'
 import { npcPlace, npcRole } from '../../packages/world/village.ts'
 import type { NpcId } from '../../packages/shared/protocol.ts'
-import { Avatar, Bar, Card, meIn, Pill, Row, Rows } from './side.tsx'
+import { Avatar, Bar, Card, clock, meIn, Pill, Row, Rows } from './side.tsx'
+import { crewAway, crewJoined, crewWithLuffy, luffyFight } from '../../packages/world/strawhat.ts'
 import type { PanelProps } from './side.tsx'
 
 /** What an NPC still needs before they would follow the party, in plain words. */
@@ -15,8 +16,46 @@ function requirement(npc: NpcId) {
   ].filter(Boolean).join('、')
 }
 
+/** What each Straw Hat does aboard. */
+const crewTitles: Partial<Record<NpcId, string>> = {
+  luffy: '船長', zoro: '劍士', nami: '航海士', usopp: '狙擊手', sanji: '廚師', chopper: '船醫', robin: '考古學家',
+  franky: '船匠', brook: '音樂家', jinbe: '舵手', vivi: '同行的公主',
+}
+
+/** Straw Hat mode: the crew Luffy has won over so far, who is at his side, and who is away for now. */
+function StrawHatCrew({ world, player, suggest }: PanelProps) {
+  const here = meIn(world, player).place
+  const joined = crewJoined(world)
+  const crew = ['luffy' as const, ...joined]
+  const beside = crewWithLuffy(world).length + 1
+  return <Card title="草帽海賊團" meta={beside + '／' + crew.length + ' 人在船上'}>
+    <ul className="mates">{crew.map(npc => {
+      const gone = npc === 'luffy' ? undefined : crewAway(world, npc)
+      const place = gone ? null : npcPlace(world, npc)
+      const fight = npc === 'luffy' ? luffyFight.move : recruitable[npc]?.fight.move
+      return <li key={npc} data-away={gone ? '' : undefined}>
+        <Avatar name={npcs[npc]}/>
+        <div className="mate-text">
+          <div className="row-title">{npcs[npc]}{npc === 'luffy' ? <Pill tone="gold">船長</Pill> : gone ? <Pill>暫時不在</Pill> : fight && <Pill>{fight}</Pill>}</div>
+          <div className="row-note">{gone
+            ? (gone.until !== undefined ? '照原作暫時離開魯夫身邊，' + clock(gone.until) + '前後回來。' : '已經離開草帽一夥，留在自己的國家。')
+            : (place ? '在' + locations[place] : '在船上') + '・' + (crewTitles[npc] ?? npcRole(world, npc))}</div>
+          {!gone && place && <div className="button-row">
+            {place === here ? <button type="button" className="light slim" onClick={() => suggest('找' + npcs[npc] + '聊聊')}>交談</button>
+              : <button type="button" className="light slim" onClick={() => suggest('前往' + locations[place])}>前往{locations[place]}</button>}
+          </div>}
+        </div>
+      </li>
+    })}</ul>
+    <p className="hint">夥伴照原作的時間加入魯夫。戰鬥時，魯夫和在他身邊的夥伴每回合有兩人一起出手。</p>
+  </Card>
+}
+
 /** NPCs who joined the crew, and who here could be invited. Commands are suggested, never sent for the player. */
-export function CompanionPanel({ world, player, suggest }: PanelProps) {
+export function CompanionPanel(props: PanelProps) {
+  return props.world.mode === 'strawhat' ? <StrawHatCrew {...props}/> : <OwnCompanions {...props}/>
+}
+function OwnCompanions({ world, player, suggest }: PanelProps) {
   const character = meIn(world, player)
   const mates = companionIds(world)
   const teammates = world.members.filter(m => m.id !== player && m.character && !m.pendingJoin)

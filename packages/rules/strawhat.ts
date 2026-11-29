@@ -103,6 +103,7 @@ export function startStrawHat(world: World) {
     member.character!.conversingWith = null
   }
   syncShip(world, 'dock')
+  keepCrewTogether(world)
 }
 export const strawHatOpening = '天剛亮，風車村的港口邊，魯夫跳上一艘小船，回頭朝你們大喊：「喂——！你們也一起來吧！我要成為海賊王，你們就是我的夥伴！」' +
   '瑪琪諾在岸上揮手，村長一邊罵一邊偷偷抹眼淚。從今天起，你們就是草帽一夥的人了。船長是魯夫——航線和出航的時間，都由他決定。' +
@@ -142,6 +143,7 @@ export function followCaptain(world: World, roll: Roll): { news: { minute: numbe
     world.minute = Math.max(world.minute, minuteOf(next.at))
     news.push(...advanceTimeline(world))
   }
+  keepCrewTogether(world)
   lines.push(...putUpPosters(world))
   return { news, lines }
 }
@@ -172,6 +174,13 @@ function twoYears(world: World, roll: Roll) {
   const lines = ['頂上戰爭之後，魯夫在馬林福特敲響了十六聲鐘，手臂上寫著「3D2Y」。你們留在他身邊，跟著冥王雷利在無人島魯斯卡伊納修行。', '——兩年後——']
   for (const m of party(world)) lines.push(train(m.character!, roll))
   return lines
+}
+
+/** The Straw Hats at Luffy's side stand where he stands, so the players meet and talk to them there. */
+export function keepCrewTogether(world: World) {
+  const luffy = npcPlace(world, 'luffy')
+  if (!luffy) return
+  for (const npc of crewWithLuffy(world)) if (!world.companions?.[npc]) (world.npcPlaces ??= {})[npc] = luffy
 }
 
 /** Canon moments put the crew on new wanted posters: every player's bounty rises to at least the poster's. */

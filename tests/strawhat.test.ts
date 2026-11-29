@@ -8,7 +8,7 @@ import { minuteOf } from '../packages/world/canon.ts'
 import { npcFoe } from '../packages/world/foes.ts'
 import { newWorld, npcPlace, party } from '../packages/world/village.ts'
 import type { Member, World } from '../packages/world/village.ts'
-import { crewWithLuffy } from '../packages/world/strawhat.ts'
+import { crewAway, crewJoined, crewWithLuffy } from '../packages/world/strawhat.ts'
 import { expireOffers } from '../packages/rules/fruits.ts'
 import type { IslandId } from '../packages/shared/protocol.ts'
 import { allGates, character } from './fixtures.ts'
@@ -132,7 +132,9 @@ test('戰鬥：魯夫和同島的草帽夥伴一起出手，對手跟著變強�
   for (let i = 0; i < 80 && world.combat; i++) {
     c.hp = 100_000
     for (const foe of world.combat.foes) foe.def = 0
-    log += act(world, member, { kind: 'attack', target: '惡龍' }, dice(...Array(30).fill(20)))
+    // 惡龍 first; once he is down, whoever of his crew still stands.
+    const target = world.combat.foes.some(foe => foe.npc === 'arlong' && !foe.down) ? '惡龍' : undefined
+    log += act(world, member, { kind: 'attack', ...target && { target } }, dice(...Array(30).fill(20)))
   }
   assert.match(log, /【草帽一夥】魯夫使出橡膠火箭砲/)
   assert.match(log, /是草帽小子魯夫打倒了他/)
@@ -185,6 +187,21 @@ test('分開的時候跟著魯夫：夏波帝被打散後只有魯夫，經過�
   assert.equal(followCaptain(world, dice()).lines.length, 0)
 })
 
+test('魯夫已經獲得的夥伴跟在他身邊：走到哪跟到哪，可以直接找他們聊；照原作離開時標成暫時不在', () => {
+  const { world, member, c } = crew()
+  sailTo(world, member, 'syrup')
+  assert.deepEqual(crewJoined(world), ['zoro'])
+  assert.equal(npcPlace(world, 'zoro'), npcPlace(world, 'luffy'), '索隆就在魯夫身邊')
+  c.place = npcPlace(world, 'luffy')!
+  assert.doesNotMatch(act(world, member, { kind: 'talk', npc: 'zoro' }), /不在這裡|找不到/)
+  sailTo(world, member, 'cocoyasi')
+  assert.deepEqual(crewJoined(world), ['zoro', 'usopp', 'sanji'])
+  for (const npc of crewJoined(world)) assert.equal(npcPlace(world, npc), npcPlace(world, 'luffy'))
+  sailTo(world, member, 'amazonLily')
+  assert.ok(crewAway(world, 'zoro'), '夏波帝被打散，索隆暫時不在')
+  assert.equal(crewAway(world, 'vivi')?.until, undefined, '薇薇留在阿拉巴斯坦')
+})
+
 test('跟魯夫出航要全隊過半同意：一個人說了只算一票，取消準備就收回', () => {
   const { world, member } = crew(3)
   const [, second, third] = world.members as Member[]
@@ -198,4 +215,25 @@ test('跟魯夫出航要全隊過半同意：一個人說了只算一票，取�
   assert.match(go, /全隊 2／3 人準備好了/)
   assert.match(go, /【出航】/)
   assert.equal(world.choiceVotes?.['sail:wind'], undefined, '出發後票就清掉')
+})
+
+test('敵人不只打玩家：這一回合上場的草帽夥伴也會被打，倒下的人這場就不再出手', () => {
+  const { world, member, c } = crew(1, 20)
+  sailTo(world, member, 'cocoyasi')
+  delete world.chapters?.cocoyasi
+  c.place = 'arlongPark'
+  act(world, member, { kind: 'attack', target: '惡龍' }, dice(10))
+  const arlong = world.combat!.foes.find(foe => foe.npc === 'arlong')!
+  arlong.attack += 40
+  arlong.bonus += 400
+  let log = ''
+  for (let i = 0; i < 30 && world.combat; i++) {
+    c.hp = 1_000_000
+    log += act(world, member, { kind: 'guard' }, dice(...Array(30).fill(15)))
+  }
+  assert.match(log, /惡龍反擊(魯夫|索隆|騙人布|香吉士)/, '草帽夥伴被打到了')
+  assert.match(log, /【草帽一夥】.+倒下了，這場戰鬥沒辦法再出手/)
+  const fallen = /【草帽一夥】(.+?)倒下了/.exec(log)![1]
+  const after = log.slice(log.indexOf(fallen + '倒下了'))
+  assert.doesNotMatch(after, new RegExp('【草帽一夥】' + fallen + '使出'), '倒下的人不再出手')
 })
