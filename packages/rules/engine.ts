@@ -25,7 +25,7 @@ import { applyRace, stat, traitOf } from '../world/races.ts'
 import { buyWare, cashSlips, sellWare, useSupply } from './market.ts'
 import { professions, startingSkills, withJob } from '../world/professions.ts'
 import { cookAt, crafted, doctorAt, dressingOf, skillCap, wildPlaces } from '../world/skills.ts'
-import { bestFx, fxOf, pct, rankOf, rangedWeapons, talentsPerLevel } from '../world/talents.ts'
+import { bestFx, forestVersion, fxOf, pct, rankOf, rangedWeapons, talentsPerLevel } from '../world/talents.ts'
 import { levelCaps } from '../world/growth.ts'
 import { challengeGate, hunt } from './gates.ts'
 import { levelDamage, levelDefense, levelHit } from '../world/growth.ts'
@@ -90,7 +90,7 @@ export function makeCharacter(input: CharacterInput): Character {
   const kit = professions[input.profession].kit ?? {}
   const equipment = itemFor(weapon) ?? '基礎工具組'
   const c: Character = {
-    ...input, place: 'square', conversingWith: null, money: 100_000, level: 1, xp: 0, unspent: 0, skillPoints: 0, xpLog: {}, bounty: 0, techniques: [], talents: [], hp: 0, sta: 0, weapon,
+    ...input, place: 'square', conversingWith: null, money: 100_000, level: 1, xp: 0, unspent: 0, skillPoints: 0, xpLog: {}, bounty: 0, techniques: [], talents: [], forest: forestVersion, hp: 0, sta: 0, weapon,
     raceReady: false,
     inventory: { 普通衣物: 1, [equipment]: 1 },
     skillRanks: startingSkills(weapon, input.profession),

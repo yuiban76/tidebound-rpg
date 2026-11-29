@@ -5,7 +5,7 @@ import { beli } from '../../packages/world/scale.ts'
 import { islandAt, islands } from '../../packages/world/sea.ts'
 import {
   freeTalents, learnBlock, needMet, needText, ownedTalents, pathTo, refundBlock, regionInfo, resetPricePerLevel, talentList, talentNodes,
-  talentPointsEarned, talentPointsLeft, talentSectors, talentsPerLevel,
+  talentGroups, talentPointsEarned, talentPointsLeft, talentsPerLevel,
 } from '../../packages/world/talents.ts'
 import type { TalentNode, TalentRegion } from '../../packages/world/talents.ts'
 import type { Character } from '../../packages/world/village.ts'
@@ -21,9 +21,17 @@ const edges: [string, string][] = []
 for (const node of talentList) for (const other of node.links) if (node.id < other) edges.push([node.id, other])
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const polar = (r: number, deg: number) => [Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.PI / 180) * r] as const
-/** How far each sea's nodes reach, for its name on the rim. */
-const reach = Object.fromEntries((Object.keys(talentSectors) as (keyof typeof talentSectors)[]).map(region =>
-  [region, Math.max(...talentList.filter(n => n.region === region).map(n => Math.hypot(n.x, n.y)))])) as Record<keyof typeof talentSectors, number>
+const groupById = new Map(talentGroups.map(group => [group.id, group]))
+/** How a link is drawn: along the orbit when both ends sit on the same cluster's orbit (as on Path of Exile's tree), else straight. */
+function edgePath(a: TalentNode, b: TalentNode) {
+  const g = a.group && a.group === b.group ? groupById.get(a.group) : undefined
+  const onOrbit = (n: TalentNode) => !!g && Math.abs(Math.hypot(n.x - g.x, n.y - g.y) - g.r) < 3
+  if (g && onOrbit(a) && onOrbit(b)) {
+    const sweep = (a.x - g.x) * (b.y - g.y) - (a.y - g.y) * (b.x - g.x) > 0 ? 1 : 0
+    return `M${a.x} ${a.y}A${g.r} ${g.r} 0 0 ${sweep} ${b.x} ${b.y}`
+  }
+  return `M${a.x} ${a.y}L${b.x} ${b.y}`
+}
 const glyph = (node: TalentNode) => node.name.replace(/^(覺醒・|霸王色)/, m => m === '霸王色' ? '霸' : '覺')[0]
 
 /** What every node looks like for this character right now. */
@@ -39,27 +47,14 @@ function statesFor(c: Character) {
   return { owned, left, states }
 }
 
-/** The sea, its compass and the names of the five seas: drawn once. */
+/** The sea, its compass and a soft glow under every cluster in the colour of its sea: drawn once. */
 const Backdrop = memo(function Backdrop({ open }: { open: Partial<Record<TalentRegion, boolean>> }) {
-  const wedges = (Object.keys(talentSectors) as (keyof typeof talentSectors)[]).map(region => {
-    const { centre, width } = talentSectors[region]
-    const [a, b] = [centre - width / 2, centre + width / 2]
-    const [r0, r1] = [420, reach[region] + 70]
-    const [p, q, s, t] = [polar(r0, a), polar(r1, a), polar(r1, b), polar(r0, b)]
-    const d = `M${p}L${q}A${r1} ${r1} 0 0 1 ${s}L${t}A${r0} ${r0} 0 0 0 ${p}Z`
-    const [lx, ly] = polar(reach[region] + 170, centre)
-    return <g key={region} className="tf-sea" data-region={region} data-closed={!open[region] || undefined}>
-      <path d={d} fill={regionInfo[region].colour}/>
-      <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fill={regionInfo[region].colour}>
-        {regionInfo[region].label}{!open[region] && <tspan className="tf-sea-lock" x={lx} dy="1.4em">{region === 'fruit' ? '吃下果實後開啟' : '兩年修行後開啟'}</tspan>}
-      </text>
-    </g>
-  })
   return <g aria-hidden="true">
     <rect x={bounds.x - 400} y={bounds.y - 400} width={bounds.w + 800} height={bounds.h + 800} fill="url(#tf-deep)"/>
-    {[400, 700, 1000, 1300].map(r => <circle key={r} r={r} className="tf-lat"/>)}
-    {Array.from({ length: 16 }, (_, i) => { const [x, y] = polar(1700, i * 22.5); return <line key={i} x1="0" y1="0" x2={x} y2={y} className="tf-rhumb" data-main={i % 4 === 0 || undefined}/> })}
-    {wedges}
+    {[500, 900, 1300, 1700, 2100].map(r => <circle key={r} r={r} className="tf-lat"/>)}
+    {Array.from({ length: 16 }, (_, i) => { const [x, y] = polar(2300, i * 22.5); return <line key={i} x1="0" y1="0" x2={x} y2={y} className="tf-rhumb" data-main={i % 4 === 0 || undefined}/> })}
+    {talentGroups.map(g => <circle key={g.id} cx={g.x} cy={g.y} r={g.r + 22} className="tf-halo" fill={regionInfo[g.region].colour}
+      data-closed={(g.region === 'fruit' || g.region === 'haki') && !open[g.region] || undefined}/>)}
     <g className="tf-wheel">
       <circle r="58" className="tf-wheel-rim"/>
       <circle r="44" className="tf-wheel-inner"/>
@@ -77,7 +72,7 @@ const Edges = memo(function Edges({ states }: { states: Map<string, State>, stam
     const [sa, sb] = [states.get(a), states.get(b)]
     const kind = sa === 'owned' && sb === 'owned' ? 'owned' : (sa === 'owned' && sb === 'open') || (sb === 'owned' && sa === 'open') ? 'open'
       : sa === 'locked' || sb === 'locked' ? 'locked' : 'idle'
-    return <line key={a + '|' + b} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y} className="tf-edge" data-kind={kind}/>
+    return <path key={a + '|' + b} d={edgePath(na, nb)} className="tf-edge" data-kind={kind}/>
   })}</g>
 })
 
@@ -389,7 +384,7 @@ export function TalentForestDialog({ c, send, locked, lockReason, onClose }: {
           {preview.length > 0 && <g className="tf-route" data-blocked={(preview === path && !!pathBlock) || preview.length > left || undefined} aria-hidden="true">
             {[...preview.map((id, i) => [i === 0 ? talentNodes.get(id)!.links.find(l => owned.has(l))! : preview[i - 1], id])].map(([a, b]) => {
               const [na, nb] = [talentNodes.get(a)!, talentNodes.get(b)!]
-              return <line key={a + b} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y}/>
+              return <path key={a + b} d={edgePath(na, nb)}/>
             })}
             {preview.map((id, i) => { const n = talentNodes.get(id)!; return <circle key={id} cx={n.x} cy={n.y} r={radius[n.kind] + 6} style={{ animationDelay: i * 40 + 'ms' }}/> })}
           </g>}
@@ -397,7 +392,7 @@ export function TalentForestDialog({ c, send, locked, lockReason, onClose }: {
           {fresh.size > 0 && <g className="tf-draw" aria-hidden="true">{edges.filter(([a, b]) => owned.has(a) && owned.has(b) && (fresh.has(a) || fresh.has(b))).map(([a, b]) => {
             const [na, nb] = [talentNodes.get(a)!, talentNodes.get(b)!]
             const [from, to] = fresh.has(a) && !fresh.has(b) ? [nb, na] : (fresh.get(a) ?? 0) > (fresh.get(b) ?? 0) ? [nb, na] : [na, nb]
-            return <line key={a + b} x1={from.x} y1={from.y} x2={to.x} y2={to.y} pathLength={1} style={{ animationDelay: Math.max(0, (fresh.get(to.id) ?? 0) - 60) + 'ms' }}/>
+            return <path key={a + b} d={edgePath(from, to)} pathLength={1} style={{ animationDelay: Math.max(0, (fresh.get(to.id) ?? 0) - 60) + 'ms' }}/>
           })}</g>}
           <Nodes states={states} stamp={stamp} matches={matches} fresh={fresh}/>
           {pending.length > 0 && <g className="tf-charge" aria-hidden="true">{pending.map(id => { const n = talentNodes.get(id)!; return <circle key={id} cx={n.x} cy={n.y} r={radius[n.kind] + 9}/> })}</g>}
@@ -467,7 +462,7 @@ export const TalentPreview = memo(function TalentPreview({ c, onOpen }: { c: Cha
     <svg viewBox={[bounds.x, bounds.y, bounds.w, bounds.h].join(' ')} aria-hidden="true">
       <rect x={bounds.x} y={bounds.y} width={bounds.w} height={bounds.h} fill="#0d2232"/>
       {edges.map(([a, b]) => { const [na, nb] = [talentNodes.get(a)!, talentNodes.get(b)!]; const lit = owned.has(a) && owned.has(b)
-        return <line key={a + b} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y} stroke={lit ? '#e8b54f' : '#2a4b62'} strokeWidth={lit ? 14 : 6}/> })}
+        return <path key={a + b} d={edgePath(na, nb)} fill="none" stroke={lit ? '#e8b54f' : '#2a4b62'} strokeWidth={lit ? 14 : 6}/> })}
       {talentList.map(n => <circle key={n.id} cx={n.x} cy={n.y} r={n.kind === 'minor' ? 12 : 24}
         fill={owned.has(n.id) ? '#f1c96b' : regionInfo[n.region].colour} opacity={owned.has(n.id) ? 1 : .45}/>)}
     </svg>

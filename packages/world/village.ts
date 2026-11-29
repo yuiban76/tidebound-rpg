@@ -12,6 +12,7 @@ import { followers } from './crewmates.ts'
 import { traders, traderWares } from './traders.ts'
 import { addedSites, islandLayouts } from './sites.ts'
 import { applyRace, raceTraits } from './races.ts'
+import { forestVersion, settleTalents } from './talents.ts'
 
 /** Canon islands default to port ↔ second place ↔ third place; islands in sites.ts bring their own roads. */
 const canonPaths = Object.fromEntries(Object.values(canonIslands).flatMap(({ places: [[a], [b], [c]] }) =>
@@ -157,6 +158,8 @@ export type Character = CharacterInput & {
   cap?: number
   /** Talent forest nodes paid for with talent points (world/talents.ts); free starts are not listed. */
   talents: string[]
+  /** The talent forest's layout this character's talents were learned on (world/talents.ts forestVersion). */
+  forest?: number
   /** Day a 便當 (talent) was last eaten for free. */
   bentoDay?: number
 }
@@ -415,6 +418,8 @@ export function normalizeWorld(world: World): World {
     c.bounty ??= 0
     c.techniques ??= []
     c.talents ??= []
+    // The forest was laid out anew: talents that no longer join up to a start are given back as points.
+    if (c.forest !== forestVersion) settleTalents(c)
     // Age and background were dropped from the character card; the attack method used to follow the main skill.
     const card = c as Character & { age?: number, background?: string }
     delete card.age

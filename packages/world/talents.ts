@@ -25,6 +25,8 @@ export type Need = { fruit?: FruitKind | 'any', trained?: true, conqueror?: true
 export type TalentNode = {
   id: string, kind: TalentKind, region: TalentRegion, name: string, text: string, fx: Fx
   x: number, y: number, links: string[], need?: Need, route: string
+  /** The cluster it belongs to (talentGroups); neighbours on its orbit are drawn joined by an arc. */
+  group?: string
 }
 
 /** Every effect key the rules read. Tests check that the data uses no other. */
@@ -381,27 +383,50 @@ const borders: Border[] = [
   { id: 'b.combat.haki', region: 'combat', between: ['combat', 'haki'], items: ['b.will', 'b.forged', 'b.edgeHaki', 'b.arrowHaki'], minors: [['傷害 +2%', { dmgPct: 2 }], ['STA 上限 +1', { sta: 1 }]] },
 ]
 
-/** Where each sea lies on the chart (degrees, 0 = east, clockwise) and how wide it is. */
-const sectors: Record<Sea, { centre: number, width: number }> = {
-  haki: { centre: -90, width: 54 }, sea: { centre: -26, width: 70 }, fruit: { centre: 36, width: 46 },
-  grit: { centre: 95, width: 68 }, combat: { centre: 187, width: 108 },
-}
-/** The seas' wedges on the chart, for drawing. */
-export const talentSectors: Readonly<typeof sectors> = sectors
 const jobAngles: Record<Profession, number> = { navigator: -42, archaeologist: -8, musician: 22, shipwright: 70, doctor: 102, cook: 138, sniper: 170, fighter: 204 }
 /** Each attribute gate hangs inside the wheel, behind one job's second notable. */
 const gates: [Attribute, Profession][] = [['INT', 'navigator'], ['PER', 'archaeologist'], ['WIL', 'musician'], ['CON', 'doctor'], ['AGI', 'sniper'], ['STR', 'fighter']]
 const ringRadius = 300
-/** The bearing of a sea's entrance: in front of its entry road, or the middle of the sea. */
-function entryAngle(region: Sea) {
-  const list = routes.filter(route => route.region === region)
-  const index = list.findIndex(route => route.entry)
-  const { centre, width } = sectors[region]
-  return index < 0 ? centre : centre + (index - (list.length - 1) / 2) * width / list.length
+/** Each job's own road: the way out of its start leads straight onto its first node. */
+const homeRoads: Record<Profession, string> = { fighter: 'c.core', sniper: 'c.ranged', navigator: 's.sail', archaeologist: 's.talk',
+  musician: 's.crew', shipwright: 'g.ship', doctor: 'g.medic', cook: 'g.food' }
+
+/**
+ * The roads outside the wheel, in the order they are dealt around it (from the north, clockwise). As on Path of Exile's
+ * tree, each job finds its own kind of road right outside its start (the fighter the core of combat, the doctor the
+ * medic's road), but the seas take turns all around: a sailor's road lies between a fruit road and a dodger's, a medic's
+ * between a shipwright's and a fruit road. Roads that share something stay together (a weapon beside its hub).
+ */
+const blocks: string[][] = [
+  ['h.arm', 'h.all'], ['s.sail'], ['f.core', 'f.shared'], ['w.staff', 'w.heavy'], ['s.talk'], ['g.dodge'], ['b.haki.sea'], ['s.crew'],
+  ['f.para'], ['s.gold'], ['b.sea.fruit'], ['g.ship'], ['c.melee'], ['f.zoan', 'b.fruit.grit'], ['g.medic'], ['h.conq'], ['g.tough'],
+  ['w.kick', 'c.unarmed', 'w.fist'], ['g.food'], ['f.logia'], ['s.guns'], ['w.sling', 'w.bow', 'c.ranged', 'w.musket'],
+  ['g.body', 'b.grit.combat'], ['c.core'], ['s.command'], ['w.sword', 'w.spear', 'c.armed'], ['h.obs', 'b.combat.haki'],
+]
+/** A cluster of the forest: a handful of nodes on an orbit around a centre (Path of Exile's groups), for drawing. */
+export type TalentGroup = { id: string, x: number, y: number, r: number, region: TalentRegion }
+const groupList: TalentGroup[] = []
+export const talentGroups: readonly TalentGroup[] = groupList
+
+/** A small seeded random source, so the layout is the same on the host and every page. */
+function seeded(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0
+    let t = Math.imul(s ^ (s >>> 15), s | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
 }
-const step = 40
-/** Neighbouring roads of a sea cross every this many nodes, so each sea is a web, not a fan. */
-const ringEvery = 3
+/** Distance between orbit neighbours, and the gap kept between clusters. */
+const orbitStep = 44
+const clusterGap = 28
+/** How far a point lies from a segment. */
+function segmentDistance(p: { x: number, y: number }, a: { x: number, y: number }, b: { x: number, y: number }) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
+}
 
 function build() {
   const nodes = new Map<string, TalentNode>()
@@ -409,12 +434,13 @@ function build() {
   const at = (r: number, deg: number) => ({ x: Math.round(Math.cos(rad(deg)) * r), y: Math.round(Math.sin(rad(deg)) * r) })
   const add = (node: Omit<TalentNode, 'links' | 'x' | 'y'> & { x: number, y: number }) => { nodes.set(node.id, { ...node, links: [] }); return node.id }
   const link = (a: string, b: string) => {
+    if (a === b) return
     const [na, nb] = [nodes.get(a)!, nodes.get(b)!]
     if (!na.links.includes(b)) na.links.push(b)
     if (!nb.links.includes(a)) nb.links.push(a)
   }
-  const minor = (id: string, region: TalentRegion, route: string, [name, fx]: Minor, x: number, y: number, need?: Need) =>
-    add({ id, kind: 'minor', region, route, name, text: name, fx, x, y, need })
+  const minor = (id: string, region: TalentRegion, route: string, [name, fx]: Minor, x: number, y: number, need?: Need, group?: string) =>
+    add({ id, kind: 'minor', region, route, name, text: name, fx, x, y, need, group })
   /** Minors on a straight line from a to b (exclusive), linked a → … → b. */
   const chain = (id: string, a: string, b: string, count: number, region: TalentRegion, kinds: Minor[], need?: Need) => {
     const [na, nb] = [nodes.get(a)!, nodes.get(b)!]
@@ -451,7 +477,7 @@ function build() {
     }
     link(job + '.a', job + '.b')
   }
-  // The ring between starts; the long arc in the north passes the way to the haki sea.
+  // The ring between starts; the long arc in the north passes a small node of its own.
   add({ id: 'ring.north', kind: 'minor', region: 'start', route: 'ring', name: 'HP 上限 +2%', text: 'HP 上限 +2%', fx: { hpPct: 2 }, ...at(ringRadius, -90) })
   const ring = [...jobs.map(job => ['job.' + job, jobAngles[job]] as const)]
   ring.splice(ring.findIndex(([, a]) => a > 180) + 1, 0, ['ring.north', 270])
@@ -474,122 +500,292 @@ function build() {
     arc('gates.' + i, a, from, b, to, 128, Math.max(1, Math.round((to - from) / 30)), 'start', pools)
   })
 
-  // Each sea: an entrance (or a free start), then roads fanning outwards.
-  const entrance: Record<Sea, string> = { combat: 'gate.combat', sea: 'gate.sea', grit: 'gate.grit', fruit: 'root.fruit', haki: 'root.haki' }
-  add({ id: 'root.fruit', kind: 'root', region: 'fruit', route: 'fruit', name: '能力者', text: '吃下惡魔果實時免費得到，開啟這片海域。', fx: {}, need: { fruit: 'any' }, ...at(450, sectors.fruit.centre) })
-  add({ id: 'root.haki', kind: 'root', region: 'haki', route: 'haki', name: '霸氣的修行', text: '兩年修行後免費得到：武裝色、見聞色各 1 級，開啟這片海域。', fx: {}, need: { trained: true }, ...at(450, sectors.haki.centre) })
-  for (const region of ['combat', 'sea', 'grit'] as const)
-    add({ id: entrance[region], kind: 'minor', region, route: region, name: regionInfo[region].label + '入口', text: 'HP 上限 +2%', fx: { hpPct: 2 }, ...at(450, entryAngle(region)) })
-  const approaches: [Profession | 'ring.north', Sea][] = [
-    ['fighter', 'combat'], ['sniper', 'combat'], ['navigator', 'sea'], ['archaeologist', 'sea'], ['musician', 'fruit'],
-    ['shipwright', 'grit'], ['doctor', 'grit'], ['cook', 'grit'], ['ring.north', 'haki'],
-  ]
-  for (const [from, region] of approaches) {
-    const start = from === 'ring.north' ? from : 'job.' + from
-    chain('way.' + from + '.' + region, start, entrance[region], 2, region === 'fruit' || region === 'haki' ? 'start' : region, pools)
-  }
-
-  /** Keystones and starts stay at the end of their road; everything else may be crossed to. */
-  const crossable = (id?: string) => !!id && nodes.get(id)!.kind !== 'keystone' && nodes.get(id)!.kind !== 'root'
-  /** A road's node at a row, or its outermost crossable node when the road is shorter. */
-  const rowOf = (ids: string[], k: number) => crossable(ids[k]) ? ids[k] : [...ids.slice(0, k + 1)].reverse().find(crossable)
-
-  // Lay each road out; spare minors (to reach exactly the total) go to the shortest roads afterwards, so the roads of a
-  // sea run about as far out as each other and the rings join them all the way.
-  const layout = (extra: Map<string, number>) => {
-    /** Minors before each item; spares widen the gaps in turn (the first gap last, so a road soon reaches a notable). */
-    const sequenceOf = (items: string[], minors: Minor[], gap: number, spare: number, offset: number) => {
-      const gaps = items.map(() => gap)
-      for (let s = 0; s < spare; s++) gaps[items.length > 1 ? 1 + s % (items.length - 1) : 0]++
-      const sequence: (string | Minor)[] = []
-      items.forEach((item, i) => {
-        for (let k = 0; k < gaps[i]; k++) sequence.push(minors[(sequence.length + offset) % minors.length])
-        sequence.push(item)
+  const base = new Map([...nodes].map(([id, node]) => [id, { ...node, links: [...node.links] }]))
+  /** Everything outside the wheel; `gapBonus` widens every road (more small nodes between abilities). */
+  const layout = (gapBonus: number, extra: Map<string, number>) => {
+    const random = seeded(20251122)
+    const groups: (TalentGroup & { ids: string[] })[] = []
+    const all: Route[] = [...routes, ...borders.map(border => ({ ...border, gap: 2 }))]
+    const byId = new Map(all.map(route => [route.id, route]))
+    const sequenceOf = (route: Route) => {
+      const out: (string | Minor)[] = []
+      const spare = extra.get(route.id) ?? 0
+      // The first ability is always close (a new character reaches one with a level's points); later gaps widen.
+      const later = Math.max(1, route.items.length - 1)
+      route.items.forEach((item, i) => {
+        const more = i === 0 ? 0 : gapBonus + Math.floor(spare / later) + (i - 1 < spare % later ? 1 : 0)
+        for (let k = 0; k < route.gap + more; k++) out.push(route.minors[out.length % route.minors.length])
+        out.push(item)
       })
-      return sequence
+      return out
     }
-    /** Places a road outward along one bearing; it bends a little, never far enough to meet the next road. */
-    const place = (sequence: (string | Minor)[], route: { id: string, region: TalentRegion, need?: Need }, angle: number, swing: number, from: number) => {
-      const ids: string[] = []
-      sequence.forEach((item, k) => {
-        const { x, y } = at(530 + (k + from) * step, angle + Math.sin((k + from) * .32 + angle * .1) * swing)
-        let id: string
-        if (typeof item === 'string') {
-          const n = named[item]
-          id = add({ id: item, kind: n.kind === 'keystone' ? 'keystone' : n.kind === 'minor' ? 'minor' : 'notable', region: route.region, route: route.id,
-            name: n.name, text: n.text, fx: n.fx, x, y, need: n.need || route.need ? { ...route.need, ...n.need } : undefined })
-        } else id = minor(route.id + '.' + k, route.region, route.id, item, x, y, route.need)
-        if (ids.length) link(ids.at(-1)!, id)
-        ids.push(id)
-      })
-      return ids
-    }
-    const ends = new Map<string, string[]>()
-    const outer = new Map<Sea, { first: string, last: string }>()
-    const byRegion = new Map<Sea, Route[]>()
-    for (const route of routes) byRegion.set(route.region as Sea, [...byRegion.get(route.region as Sea) ?? [], route])
-    for (const [region, list] of byRegion) {
-      const sector = sectors[region]
-      const spacing = sector.width / list.length
-      list.forEach((route, index) => {
-        const angle = sector.centre + (index - (list.length - 1) / 2) * spacing
-        ends.set(route.id, place(sequenceOf(route.items, route.minors, route.gap, extra.get(route.id) ?? 0, index), route, angle, spacing * .12, 0))
-      })
-      outer.set(region, { first: list[0].id, last: list.at(-1)!.id })
-      // Open seas: the roads' first nodes form an arc that the entrance joins in the middle.
-      // Seas whose roads need something (a kind of fruit, the two years) join every road to their free start instead.
-      const open = !list.some(other => other.need)
-      const middle = list.some(route => route.entry) ? list.flatMap((route, index) => route.entry ? [index] : [])
-        : [Math.floor((list.length - 1) / 2), Math.ceil((list.length - 1) / 2)]
-      list.forEach((route, index) => { if (!open || middle.includes(index)) link(entrance[region], ends.get(route.id)![0]) })
-      for (let i = 0; i + 1 < list.length; i++) {
-        const [a, b] = [ends.get(list[i].id)!, ends.get(list[i + 1].id)!]
-        if (open) link(a[0], b[0])
-        // Rings: neighbouring roads cross every few nodes. A node someone cannot use (another kind of fruit) stays shut by its need.
-        for (let k = ringEvery; k < Math.min(a.length, b.length); k += ringEvery)
-          if (crossable(a[k]) && crossable(b[k])) link(a[k], b[k])
-        // A road never ends in a dead end unless it ends in a keystone: its tip crosses to its neighbour.
-        for (const [tip, other] of [[a, b], [b, a]] as const) {
-          const last = tip.at(-1)!
-          const to = rowOf(other, tip.length - 1)
-          if (crossable(last) && nodes.get(last)!.links.length < 2 && to) link(last, to)
-        }
+    /** A road cut into clusters: each ends on an ability and holds one to three of them; a keystone hangs off the last. */
+    const chunks = (sequence: (string | Minor)[]) => {
+      const out: (string | Minor)[][] = []
+      let current: (string | Minor)[] = []
+      let abilities = 0
+      for (const item of sequence) {
+        current.push(item)
+        if (typeof item !== 'string' || named[item].kind === 'keystone') continue
+        abilities++
+        if (abilities >= 3 || current.length >= 8) { out.push(current); current = []; abilities = 0 }
       }
-    }
-    // Border roads run along the line between two seas, joined to the outermost road on each side at every ring.
-    for (const border of borders) {
-      const [left, right] = border.between
-      const [l, r] = [sectors[left], sectors[right]]
-      let [edgeL, edgeR] = [l.centre + l.width / 2, r.centre - r.width / 2]
-      if (edgeR < edgeL - 180) edgeR += 360
-      const ids = place(sequenceOf(border.items, border.minors, 2, extra.get(border.id) ?? 0, 0), border, (edgeL + edgeR) / 2, 0, 2)
-      ends.set(border.id, ids)
-      for (const side of [ends.get(outer.get(left)!.last)!, ends.get(outer.get(right)!.first)!]) {
-        for (let k = 0; k < ids.length; k += ringEvery) { const to = side[k + 2]; if (crossable(to) && crossable(ids[k])) link(ids[k], to) }
-        const tip = rowOf(side, ids.length + 1)
-        if (crossable(ids.at(-1)) && tip) link(ids.at(-1)!, tip)
+      if (current.length) {
+        const keystoneOnly = current.every(item => typeof item === 'string' && named[item].kind === 'keystone')
+        if (keystoneOnly && out.length) out[out.length - 1].push(...current)
+        else out.push(current)
       }
+      return out
     }
+    const fits = (x: number, y: number, r: number) =>
+      Math.hypot(x, y) >= 480 + r && groups.every(g => Math.hypot(g.x - x, g.y - y) >= g.r + r + clusterGap)
+
+    // Deal the blocks around the wheel, each taking a slice of the circle as wide as its share of the nodes.
+    const sizes = blocks.map(block => block.reduce((sum, id) => sum + sequenceOf(byId.get(id)!).length, 0))
+    const total = sizes.reduce((a, b) => a + b, 0)
+    let angle = -90 - 360 * sizes[0] / total / 2
+    blocks.forEach((block, b) => {
+      const width = 360 * sizes[b] / total
+      block.forEach((id, i) => {
+        const route = byId.get(id)!
+        const bearing = angle + width * (i + .5) / block.length
+        let dir = bearing
+        let prev: { x: number, y: number, r: number } | undefined
+        let last: string | undefined
+        let minors = 0
+        chunks(sequenceOf(route)).forEach((chunk, c) => {
+          const keystone = typeof chunk.at(-1) === 'string' && named[chunk.at(-1) as string].kind === 'keystone' ? chunk.pop() as string : undefined
+          const n = chunk.length
+          // The orbit: big enough that neighbours stand orbitStep apart on at most 300 degrees of it.
+          const span = Math.min(300, Math.max(100, (n - 1) * 34))
+          const r = Math.max(62, Math.round((n - 1) * orbitStep / rad(span)))
+          let spot: { x: number, y: number } | undefined
+          for (let tries = 0; !spot && tries < 600; tries++) {
+            const wobble = (random() - .5) * Math.min(200, 70 + tries)
+            if (!prev) {
+              const p = at(500 + r + (i % 2) * 80 + tries * 5, bearing + wobble * .15)
+              if (fits(p.x, p.y, r)) spot = p
+            } else {
+              const reachOut = prev.r + r + clusterGap + 8 + random() * 30 + tries * 4
+              const heading = dir + wobble
+              const p = { x: Math.round(prev.x + Math.cos(rad(heading)) * reachOut), y: Math.round(prev.y + Math.sin(rad(heading)) * reachOut) }
+              if (Math.hypot(p.x, p.y) > Math.hypot(prev.x, prev.y) - 60 && fits(p.x, p.y, r)) {
+                spot = p
+                // Drift between the way it went and straight out, so a road wanders but keeps moving away from the wheel.
+                dir = heading * .55 + Math.atan2(p.y, p.x) * 180 / Math.PI * .45
+              }
+            }
+          }
+          if (!spot) throw new Error('天賦林放不下 ' + route.id)
+          const group = { id: route.id + '#' + c, x: spot.x, y: spot.y, r, region: route.region, ids: [] as string[] }
+          groups.push(group)
+          // Round the orbit, starting on the side the road comes from; which way round is left to chance.
+          const from = prev ? Math.atan2(prev.y - spot.y, prev.x - spot.x) * 180 / Math.PI : Math.atan2(-spot.y, -spot.x) * 180 / Math.PI
+          const turn = random() < .5 ? 1 : -1
+          const start = from + turn * (20 + random() * 25)
+          chunk.forEach((item, k) => {
+            const a = start + turn * (n > 1 ? span * k / (n - 1) : 0)
+            const x = Math.round(spot!.x + Math.cos(rad(a)) * r), y = Math.round(spot!.y + Math.sin(rad(a)) * r)
+            const need = route.need
+            let id: string
+            if (typeof item === 'string') {
+              const node = named[item]
+              id = add({ id: item, kind: node.kind === 'minor' ? 'minor' : 'notable', region: route.region, route: route.id, name: node.name, text: node.text, fx: node.fx,
+                x, y, need: node.need || need ? { ...need, ...node.need } : undefined, group: group.id })
+            } else id = minor(route.id + '.' + minors++, route.region, route.id, item, x, y, need, group.id)
+            group.ids.push(id)
+            if (last) link(last, id)
+            last = id
+          })
+          // A big cluster closes into a wheel, as on Path of Exile's tree.
+          // Ranks learned one after another (armament and observation haki) never close: no rank can be skipped.
+          if (n >= 5 && span >= 160 && !group.ids.some(id => /^h[ao]\.\d/.test(id))) link(group.ids[0], group.ids.at(-1)!)
+          if (keystone) {
+            // The keystone stands apart, a short spur out from its cluster.
+            const end = nodes.get(last!)!
+            const away = Math.atan2(end.y - spot.y, end.x - spot.x)
+            const node = named[keystone]
+            let place = { x: 0, y: 0 }
+            for (const [turnBy, length] of [[0, 90], [.5, 90], [-.5, 90], [0, 130], [1, 100], [-1, 100], [.5, 140], [-.5, 140], [1.4, 120], [-1.4, 120]]) {
+              place = { x: Math.round(end.x + Math.cos(away + turnBy) * length), y: Math.round(end.y + Math.sin(away + turnBy) * length) }
+              if ([...nodes.values()].every(other => Math.hypot(other.x - place.x, other.y - place.y) >= 60) &&
+                groups.every(g => g.id === group.id || Math.hypot(g.x - place.x, g.y - place.y) >= g.r + 50)) break
+            }
+            add({ id: keystone, kind: 'keystone', region: route.region, route: route.id, name: node.name, text: node.text, fx: node.fx,
+              x: place.x, y: place.y,
+              need: node.need || route.need ? { ...route.need, ...node.need } : undefined, group: group.id })
+            link(last!, keystone)
+          }
+          prev = { x: spot.x, y: spot.y, r }
+        })
+      })
+      angle += width
+    })
+
+    // The free starts of the locked seas sit beside the first cluster of their core road.
+    for (const [root, road] of [['root.fruit', 'f.core#0'], ['root.haki', 'h.arm#0']] as const) {
+      const g = groups.find(group => group.id === road)!
+      const toward = Math.atan2(-g.y, -g.x)
+      const about = root === 'root.fruit'
+        ? { name: '能力者', text: '吃下惡魔果實時免費得到，開啟這片海域。', need: { fruit: 'any' as const }, region: 'fruit' as const, route: 'fruit' }
+        : { name: '霸氣的修行', text: '兩年修行後免費得到：武裝色、見聞色各 1 級，開啟這片海域。', need: { trained: true as const }, region: 'haki' as const, route: 'haki' }
+      add({ id: root, kind: 'root', fx: {}, ...about, x: Math.round(g.x + Math.cos(toward) * (g.r + 80)), y: Math.round(g.y + Math.sin(toward) * (g.r + 80)) })
+      link(root, g.ids[0])
+    }
+    link('root.haki', groups.find(group => group.id === 'h.all#0')!.ids[0])
+
+    // Ways out of the wheel: each job walks three small nodes straight onto the first node of its own road; the north
+    // of the ring leads onto the road between the haki and the Grand Line.
+    const exits: [string, string, string, Sea][] = [
+      ...(Object.keys(homeRoads) as Profession[]).map(job => ['job.' + job, 'way.' + job, homeRoads[job], groups.find(g => g.id === homeRoads[job] + '#0')!.region as Sea] as [string, string, string, Sea]),
+      ['ring.north', 'way.north', 'b.haki.sea', 'sea'],
+    ]
+    for (const [from, id, road, region] of exits) chain(id, from, groups.find(g => g.id === road + '#0')!.ids[0], 3, region, pools)
+
+    // Bridges: neighbouring clusters (and the ways out of the wheel) are joined where they come closest, so the forest
+    // is one web and the seas run into each other. Two clusters are neighbours when no third one lies closer to both.
+    // Ranked roads (armament and observation haki) are only entered at their start, so no rank can be skipped.
+    const ranked = (id: string) => { const n = nodes.get(id)!; return (n.route === 'h.arm' || n.route === 'h.obs') && id !== n.route + '.0' }
+    const crossable = (id: string) => { const n = nodes.get(id)!; return n.kind !== 'keystone' && n.kind !== 'root' && !ranked(id) }
+    type Spot = { id: string, x: number, y: number, ids: string[] }
+    const spots: Spot[] = groups.map(g => ({ id: g.id, x: g.x, y: g.y, ids: g.ids.filter(crossable) }))
+    const routeOf = (spot: Spot) => spot.id.split('#')[0]
+    const blockOf = new Map(blocks.flatMap((block, b) => block.map((id, i) => [id, [b, i]] as const)))
+    const step = (spot: Spot) => Number(spot.id.split('#')[1] ?? -9)
+    const d = (p: { x: number, y: number }, q: { x: number, y: number }) => Math.hypot(p.x - q.x, p.y - q.y)
+    const bridges: { a: string, b: string, length: number, capacity: number, minors: number }[] = []
+    const nearest = new Map(spots.map(x => [x, spots.filter(o => o !== x).sort((m, n) => d(m, x) - d(n, x)).slice(0, 6)]))
+    const everyNode = [...nodes.values()]
+    for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
+      const [p, q] = [spots[i], spots[j]]
+      if (routeOf(p) === routeOf(q) && Math.abs(step(p) - step(q)) === 1) continue
+      const pq = d(p, q)
+      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
+      // Roads dealt side by side in one block (a weapon and its hub) are always joined where they run abreast.
+      const [bp, bq] = [blockOf.get(routeOf(p)), blockOf.get(routeOf(q))]
+      const abreast = !!bp && !!bq && bp[0] === bq[0] && Math.abs(bp[1] - bq[1]) === 1 && Math.abs(step(p) - step(q)) <= 1
+      // Neighbours: nothing stands between them, or one is among the other's six nearest.
+      const near = abreast || nearest.get(p)!.includes(q) || nearest.get(q)!.includes(p)
+      if (pq > 1000 || (!near && spots.some(o => o !== p && o !== q && d(o, mid) < pq / 2))) continue
+      let best: [string, string, number] | undefined
+      for (const a of p.ids) for (const b of q.ids) {
+        const length = d(nodes.get(a)!, nodes.get(b)!)
+        if (!best || length < best[2]) best = [a, b, length]
+      }
+      if (!best) continue
+      const [a, b, length] = best
+      const [na, nb] = [nodes.get(a)!, nodes.get(b)!]
+      // A bridge never runs through a cluster it does not join, nor past a node it does not touch.
+      if (groups.some(g => g.id !== na.group && g.id !== nb.group && segmentDistance(g, na, nb) < g.r + 24)) continue
+      if (everyNode.some(n => n.id !== a && n.id !== b && segmentDistance(n, na, nb) < 26)) continue
+      bridges.push({ a, b, length, capacity: Math.max(0, Math.floor(length / 46) - 1), minors: 0 })
+    }
+    // Fill the forest to exactly its size: small nodes go to the bridges that are longest for what they hold.
+    let missing = talentTotal - nodes.size
+    while (missing > 0) {
+      const next = bridges.filter(b => b.minors < b.capacity).sort((x, y) => y.length / (y.minors + 1) - x.length / (x.minors + 1))[0]
+      if (!next) break
+      next.minors++
+      missing--
+    }
+    bridges.forEach((bridge, i) => {
+      if (!bridge.minors) return link(bridge.a, bridge.b)
+      const [na, nb] = [nodes.get(bridge.a)!, nodes.get(bridge.b)!]
+      // The small nodes on a bridge belong to the open sea nearer the wheel, so a locked sea never blocks the way.
+      const near = Math.hypot(na.x, na.y) < Math.hypot(nb.x, nb.y) ? na : nb
+      const region = near.region === 'fruit' || near.region === 'haki' || near.region === 'start' ? (near === na ? nb : na).region : near.region
+      chain('tr.' + i, bridge.a, bridge.b, bridge.minors, region === 'fruit' || region === 'haki' || region === 'start' ? 'grit' : region, pools)
+    })
+    // Mend the web: every part the open sea can reach without a fruit or the two years, every node at all, and no
+    // dead end but a keystone. Each repair joins the nearest pair that crosses nothing.
+    const usable = (id: string, open: boolean) => { const n = nodes.get(id)!; return !open || (!n.need && (n.kind !== 'root' || id.startsWith('job.'))) }
+    const reached = (open: boolean) => {
+      const seen = new Set(['job.fighter'])
+      const queue = ['job.fighter']
+      while (queue.length) for (const next of nodes.get(queue.pop()!)!.links) if (!seen.has(next) && usable(next, open)) { seen.add(next); queue.push(next) }
+      return seen
+    }
+    const clear = (a: TalentNode, b: TalentNode) =>
+      groups.every(g => g.id === a.group || g.id === b.group || segmentDistance(g, a, b) >= g.r + 16) &&
+      [...nodes.values()].every(n => n.id === a.id || n.id === b.id || segmentDistance(n, a, b) >= 22)
+    const join = (from: TalentNode[], to: TalentNode[]) => {
+      let best: [TalentNode, TalentNode, number] | undefined
+      for (const a of from) for (const b of to) {
+        const length = d(a, b)
+        if ((!best || length < best[2]) && clear(a, b)) best = [a, b, length]
+      }
+      if (!best) for (const a of from) for (const b of to) { const length = d(a, b); if (!best || length < best[2]) best = [a, b, length] }
+      if (best) link(best[0].id, best[1].id)
+    }
+    for (const open of [true, false]) for (let guard = 0; guard < 60; guard++) {
+      const seen = reached(open)
+      const pool = [...nodes.values()].filter(n => usable(n.id, open) && n.kind !== 'keystone' && (n.kind !== 'root' || n.id.startsWith('job.')) && !ranked(n.id))
+      const out = pool.filter(n => !seen.has(n.id))
+      if (!out.length) break
+      // Join the stranded cluster nearest to what is reached.
+      const first = out.reduce((best, n) => Math.min(...pool.filter(m => seen.has(m.id)).map(m => d(n, m))) < Math.min(...pool.filter(m => seen.has(m.id)).map(m => d(best, m))) ? n : best)
+      join(out.filter(n => n.group === first.group || n.id === first.id), pool.filter(m => seen.has(m.id)))
+    }
+    for (const node of [...nodes.values()].filter(n => n.links.length === 1 && n.kind !== 'keystone')) {
+      const others = [...nodes.values()].filter(n => n.id !== node.id && !node.links.includes(n.id) && n.kind !== 'keystone' &&
+        (n.kind !== 'root') && (!node.group || n.group !== node.group) && !ranked(n.id))
+      join([node], others.sort((a, b) => d(a, node) - d(b, node)).slice(0, 12))
+    }
+    // Nothing overlaps: nodes off the orbits (on bridges and ways out, and the keystones) step aside from anything too close.
+    const loose = [...nodes.values()].filter(n => !n.group || n.kind === 'keystone')
+    const everyone = [...nodes.values()]
+    for (let pass = 0; pass < 40; pass++) {
+      let moved = false
+      for (const n of loose) for (const o of everyone) {
+        if (o === n) continue
+        const gap = Math.hypot(n.x - o.x, n.y - o.y)
+        if (gap >= 40) continue
+        const [ux, uy] = gap ? [(n.x - o.x) / gap, (n.y - o.y) / gap] : [1, 0]
+        const push = (40 - gap) / (loose.includes(o) ? 2 : 1) + 1
+        n.x = Math.round(n.x + ux * push)
+        n.y = Math.round(n.y + uy * push)
+        moved = true
+      }
+      if (!moved) break
+    }
+    groupList.splice(0, groupList.length, ...groups.map(({ ids: _ids, ...g }) => g))
+    return missing
   }
-  const before = new Map(nodes)
-  layout(new Map())
-  const missing = talentTotal - nodes.size
-  // How far out each road reaches (border roads start two rows out); every spare goes to the road that reaches least.
-  const reach = new Map<string, number>([...routes.map(route => [route.id, 0] as const), ...borders.map(border => [border.id, 2] as const)])
-  for (const [id, node] of nodes) if (!before.has(id) && reach.has(node.route)) reach.set(node.route, reach.get(node.route)! + 1)
-  for (const id of [...nodes.keys()]) if (!before.has(id)) nodes.delete(id)
-  for (const node of nodes.values()) node.links = node.links.filter(id => nodes.has(id))
+  // Spare small nodes go to the roads one at a time (the shortest roads first) until the forest holds exactly its
+  // size; whatever the roads do not take, the bridges between clusters do.
   const extra = new Map<string, number>()
-  for (let i = 0; i < missing; i++) {
-    const [road] = [...reach].reduce((best, next) => next[1] < best[1] ? next : best)
-    reach.set(road, reach.get(road)! + 1)
-    extra.set(road, (extra.get(road) ?? 0) + 1)
+  const roads = [...routes, ...borders].map(road => road.id)
+  for (let round = 0; ; round++) {
+    nodes.clear()
+    for (const [id, node] of base) nodes.set(id, { ...node, links: [...node.links] })
+    const short = layout(1, extra)
+    if (nodes.size === talentTotal && short === 0) break
+    if (round > 40) throw new Error('天賦林的節點數是 ' + nodes.size + '，應該是 ' + talentTotal)
+    const change = short > 0 ? Math.ceil(short / 2) : nodes.size - talentTotal
+    for (let k = 0; k < Math.abs(change); k++) {
+      const pick = short > 0
+        ? roads.reduce((best, id) => (extra.get(id) ?? 0) < (extra.get(best) ?? 0) ? id : best)
+        : roads.reduce((best, id) => (extra.get(id) ?? 0) > (extra.get(best) ?? 0) ? id : best)
+      extra.set(pick, Math.max(0, (extra.get(pick) ?? 0) + (short > 0 ? 1 : -1)))
+    }
   }
-  layout(extra)
   return nodes
 }
 
 export const talentNodes: ReadonlyMap<string, TalentNode> = build()
+/** The layout's version. When it changes, a character keeps only the talents that still join up to a start. */
+export const forestVersion = 2
+/** Keeps what still joins up to a free start on today's layout; the rest are given back as points. */
+export function settleTalents(c: Pick<Character, 'profession' | 'level' | 'talents'> & Partial<Pick<Character, 'fruit' | 'haki' | 'forest'>>) {
+  const learned = new Set((c.talents ?? []).filter(id => talentNodes.has(id)))
+  const reached = new Set(freeTalents(c).filter(id => talentNodes.has(id)))
+  const queue = [...reached]
+  while (queue.length) for (const next of talentNodes.get(queue.pop()!)!.links) if (learned.has(next) && !reached.has(next)) { reached.add(next); queue.push(next) }
+  const before = c.talents?.length ?? 0
+  c.talents = (c.talents ?? []).filter(id => reached.has(id) && learned.has(id))
+  c.forest = forestVersion
+  return before - c.talents.length
+}
 export const talentList: readonly TalentNode[] = [...talentNodes.values()]
 
 /** Which kind a fruit is. world/fruits.ts registers it on load: importing it here would tie the modules in a loop. */

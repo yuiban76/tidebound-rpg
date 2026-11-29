@@ -25,7 +25,7 @@
 .tf-tools { margin-left: auto; gap: .35rem; }
 .tf-tools button { min-height: 38px; padding: .3rem .7rem; }
 .tf-tools .light { color: var(--ink-hi); background: #143349; border-color: #4a6a7e; }
-.tf-tools .light:hover { background: #1c4561; }
+.tf-tools .light:hover:not(:disabled), .tf-tools .light:active:not(:disabled) { color: var(--ink-hi); background: #1c4561; }
 
 .tf-body-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 20rem; }
 .tf-view { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #081521; }
@@ -36,11 +36,8 @@
 .tf-lat { fill: none; stroke: #2a4b62; stroke-opacity: .5; stroke-dasharray: 3 10; }
 .tf-rhumb { stroke: #24445a; stroke-opacity: .35; }
 .tf-rhumb[data-main] { stroke-opacity: .6; }
-.tf-sea path { opacity: .075; }
-.tf-sea[data-closed] path { opacity: .03; }
-.tf-sea text { font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif; font-size: 54px; font-weight: 800; letter-spacing: .35em; opacity: .7; }
-.tf-sea[data-closed] text { opacity: .35; }
-.tf-sea-lock { font-size: 26px; letter-spacing: .15em; font-weight: 600; }
+.tf-halo { opacity: .085; }
+.tf-halo[data-closed] { opacity: .03; }
 .tf-wheel-rim { fill: none; stroke: #8a6a2c; stroke-width: 10; }
 .tf-wheel-inner { fill: #0e2333; stroke: #c9a253; stroke-width: 2; }
 .tf-spoke { stroke: #8a6a2c; stroke-width: 7; stroke-linecap: round; }
@@ -49,7 +46,7 @@
 .tf-wheel-name { font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif; font-size: 26px; font-weight: 800; letter-spacing: .4em; fill: #c9a253; opacity: .8; }
 
 /* Links */
-.tf-edge { stroke-linecap: round; transition: stroke .3s, stroke-width .3s; }
+.tf-edge { fill: none; stroke-linecap: round; transition: stroke .3s, stroke-width .3s; }
 .tf-edge[data-kind='idle'] { stroke: #2f5470; stroke-width: 3; }
 .tf-edge[data-kind='locked'] { stroke: #1d3446; stroke-width: 2.5; stroke-dasharray: 2 7; }
 .tf-edge[data-kind='open'] { stroke: #d9e6ec; stroke-width: 3; stroke-dasharray: 7 7; animation: tf-flow 1.2s linear infinite; }
@@ -100,9 +97,9 @@
 .tf-nodes[data-searching] .tf-node[data-match] .tf-body { stroke: #ffe17a; stroke-width: 4; }
 
 /* The way to a picked node */
-.tf-route line { stroke: #ffe17a; stroke-width: 5; stroke-dasharray: 12 9; stroke-linecap: round; animation: tf-flow .8s linear infinite; }
+.tf-route path { fill: none; stroke: #ffe17a; stroke-width: 5; stroke-dasharray: 12 9; stroke-linecap: round; animation: tf-flow .8s linear infinite; }
 .tf-route circle { fill: none; stroke: #ffe17a; stroke-width: 2.5; stroke-dasharray: 5 5; animation: tf-ring-in .35s ease-out both; transform-box: fill-box; transform-origin: center; }
-.tf-route[data-blocked] line, .tf-route[data-blocked] circle { stroke: #f08a7a; }
+.tf-route[data-blocked] path, .tf-route[data-blocked] circle { stroke: #f08a7a; }
 @keyframes tf-ring-in { from { transform: scale(.4); opacity: 0; } }
 .tf-picked { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 8 6; animation: tf-spin 6s linear infinite; transform-box: fill-box; transform-origin: center; pointer-events: none; }
 .tf-picked[data-shake] { animation: tf-spin 6s linear infinite, tf-shake .45s cubic-bezier(.36, .07, .19, .97); stroke: #ff8f7a; }
@@ -124,7 +121,7 @@
 @keyframes tf-wave-big { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(12); opacity: 0; } }
 .tf-spark { stroke: var(--gold-hi); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 40; stroke-dashoffset: 10; opacity: 0; animation: tf-spark .6s ease-out var(--d) both; }
 @keyframes tf-spark { 0% { stroke-dashoffset: 10; opacity: 1; } 100% { stroke-dashoffset: -32; opacity: 0; } }
-.tf-draw line { stroke: #fff6d8; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tf-draw .35s ease-out both; }
+.tf-draw path { fill: none; stroke: #fff6d8; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tf-draw .35s ease-out both; }
 @keyframes tf-draw { 70% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
 .tf-fade { fill: none; stroke: #8fa3b0; stroke-width: 3; animation: tf-fade .7s ease-in both; transform-box: fill-box; transform-origin: center; }
 @keyframes tf-fade { to { transform: scale(.2); opacity: 0; } }
@@ -227,7 +224,7 @@
   .tf-tip { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .talent-forest[open], .tf-edge[data-kind='open'], .tf-node[data-state='open'] .tf-body, .tf-route line, .tf-picked, .tf-learn { animation: none; }
+  .talent-forest[open], .tf-edge[data-kind='open'], .tf-node[data-state='open'] .tf-body, .tf-route path, .tf-picked, .tf-learn { animation: none; }
   .tf-node[data-fresh] .tf-in, .tf-burst circle, .tf-spark { animation-duration: .01s; }
 }
 .talent-forest .tf-result:hover:not(:disabled), .talent-forest .tf-result:focus-visible { background: #143349; color: var(--ink-hi); }
