@@ -11,8 +11,9 @@ import { islandAt, islands } from '../world/sea.ts'
 import { canonShipAt, crewWithLuffy, isStrawHat, luffyLeaves, luffyNextIsland, posters } from '../world/strawhat.ts'
 import { advanceTimeline, eventTime } from '../world/timeline.ts'
 import { npcPlace, party } from '../world/village.ts'
-import type { World } from '../world/village.ts'
+import type { Member, World } from '../world/village.ts'
 import { chapterHere } from './chapters.ts'
+import { castVote, dropBallots, waitingLine, withdrawVote } from './consensus.ts'
 import { maxSTA } from './engine.ts'
 import type { Result, Roll } from './engine.ts'
 import { raiseCaps } from './gates.ts'
@@ -202,8 +203,30 @@ export function setSail(world: World): Result {
   return { text: '你們跟魯夫說準備好了。魯夫咧嘴一笑：「好！出航啦！」', minutes, announce: true }
 }
 
+export const sailKey = (world: World) => 'sail:' + crewIsland(world)
+
+/**
+ * 「出航」 in the Straw Hat mode is a vote (rules/consensus.ts): Luffy sets sail once most of the crew said they are
+ * ready. 「取消出航準備」 takes a vote back.
+ */
+export function voteToSail(world: World, actor: Member, agree: boolean): Result {
+  const c = actor.character!
+  const key = sailKey(world)
+  dropBallots(world, 'sail:', key)
+  if (!agree) return withdrawVote(world, actor, key)
+    ? { text: c.name + '說還沒準備好出航。', announce: true }
+    : stop('你還沒說要出航。')
+  // Check first, so nobody votes for a departure that cannot happen yet.
+  const blocked = setSail(world)
+  if (blocked.rejected) return blocked
+  const vote = castVote(world, actor, key, 1)
+  if (!vote.carried) return { text: waitingLine(c.name, '跟魯夫出航', vote, '其他人也說「出航」就算同意；說「取消出航準備」可以收回。'), announce: true }
+  const crew = party(world).length
+  return crew < 2 ? blocked : { ...blocked, text: '全隊 ' + vote.votes + '／' + crew + ' 人準備好了。' + blocked.text }
+}
+
 /** What a crew member cannot do on their own in the Straw Hat mode, or undefined. */
-export function strawHatBlock(world: World, intent: Intent): Result | undefined {
+export function strawHatBlock(world: World, intent: Intent, actor?: Member): Result | undefined {
   if (!isStrawHat(world)) return undefined
   switch (intent.kind) {
     case 'crew': return stop('你們已經是草帽海賊團的人了。船長是魯夫。')
@@ -211,7 +234,8 @@ export function strawHatBlock(world: World, intent: Intent): Result | undefined 
       return stop('誰能上船是船長說了算。魯夫說：「' + (intent.kind === 'recruit' ? '夥伴我自己找！' : '我的夥伴一個也不能少！') + '」')
     case 'challenge': return stop('草帽一夥不用打守關的海賊團。想練功，就說「四處找架打」。')
     case 'sail':
-      if (['vote', 'ready', 'depart'].includes(intent.order)) return setSail(world)
+      if (['vote', 'ready', 'depart'].includes(intent.order)) return actor ? voteToSail(world, actor, true) : setSail(world)
+      if (intent.order === 'unready' && actor) return voteToSail(world, actor, false)
       if (intent.order === 'buy') return stop('船是魯夫的，草帽一夥不買別的船。')
       return undefined
     case 'ship':

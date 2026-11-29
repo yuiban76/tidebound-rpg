@@ -11,7 +11,8 @@ import { crews } from '../../packages/world/crews.ts'
 import { capOf } from '../../packages/rules/engine.ts'
 import { boardTargets } from '../../packages/rules/sea-life.ts'
 import { CaptainPanel } from './captain.tsx'
-import { chapterHere, choiceBlock, difficulty, markName, opensText } from '../../packages/rules/chapters.ts'
+import { chapterHere, chapterKey, choiceBlock, difficulty, markName, opensText } from '../../packages/rules/chapters.ts'
+import { ballotNames, majority } from '../../packages/rules/consensus.ts'
 import { seaEvents } from '../../packages/world/sea-life.ts'
 import type { NpcId } from '../../packages/shared/protocol.ts'
 import { Bar, Card, meIn, More, Pill } from './side.tsx'
@@ -211,6 +212,10 @@ export function ChapterPanel({ world, player, suggest }: PanelProps) {
   const ending = state?.ending ? chapter.endings[state.ending] : undefined
   const step = Object.keys(chapter.scenes).indexOf(state?.scene ?? chapter.start) + 1
   const quiet = !!ending || here.closed || here.done || !!here.waiting
+  // A choice is the party's: who picked what so far, and how many it takes (rules/consensus.ts).
+  const size = party(world).length
+  const picked = ballotNames(world as never, chapterKey(island, state?.scene ?? chapter.start))
+  const mine = Object.entries(picked).find(([, names]) => names.includes(c.name))?.[0]
   return <Card title={chapter.title} tone={quiet ? 'quiet' : 'gold'}
     meta={<Pill tone={ending || here.done ? 'on' : quiet ? undefined : 'gold'}>{ending ? '結局：' + ending.title : here.closed ? '已落幕' : here.done ? '已完成' : here.waiting ? '尚未開始' : '章節 ' + step + '／' + Object.keys(chapter.scenes).length}</Pill>}>
     {here.closed && <p className="hint">你們來晚了，這件事已經由別人了結了。</p>}
@@ -226,12 +231,16 @@ export function ChapterPanel({ world, player, suggest }: PanelProps) {
         : <div className="sea-choices">{scene.choices.map((choice, i) => {
           const block = choiceBlock(world, c, choice, chapter, state)
           const dc = choice.check ? difficulty(choice, marks) : 0
-          return <button key={choice.label} type="button" className="light" disabled={!!world.combat || !!block} onClick={() => suggest('選擇 ' + (i + 1))}>
+          const voters = picked[i + 1] ?? []
+          return <button key={choice.label} type="button" className="light" data-picked={Number(mine) === i + 1 || undefined}
+            disabled={!!world.combat || (!!block && !voters.length)} onClick={() => suggest('選擇 ' + (i + 1))}>
             <strong><em className="how" data-how={choice.how}>{choice.how}</em>{i + 1}. {choice.label}</strong>
             <small>{block ?? (choice.fight ? '會打一場' + (choice.fight.npc ? '：' + npcs[choice.fight.npc] : '') : choice.check ? '難度 ' + dc + (dc < choice.check.dc ? '（線索讓它變容易了，原本 ' + choice.check.dc + '）' : '') : '不用擲骰')}
               {choice.cost ? '・要 ' + choice.cost.toLocaleString('en-US') + ' 貝里' : ''}</small>
+            {size > 1 && voters.length > 0 && <small className="votes">{voters.join('、')}選這個・{voters.length}／{majority(size)} 票</small>}
           </button>
         })}</div>}
+      {scene && c.place === scene.place && size > 1 && <p className="hint">選擇要全隊決定：過半數（{majority(size)} 人）點同一個選項才會執行。{mine ? '你投了第 ' + mine + ' 個，點別的選項可以改投。' : ''}</p>}
     </>}
   </Card>
 }

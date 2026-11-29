@@ -4,12 +4,14 @@ import { npcs } from '../../packages/shared/protocol.ts'
 import { minuteOf } from '../../packages/world/canon.ts'
 import { islandAt, islands } from '../../packages/world/sea.ts'
 import { crewWithLuffy, isStrawHat, luffyNextIsland } from '../../packages/world/strawhat.ts'
-import { crewIsland, storyHold } from '../../packages/rules/strawhat.ts'
-import { Card, Pill, clock } from './side.tsx'
+import { crewIsland, sailKey, storyHold } from '../../packages/rules/strawhat.ts'
+import { ballotNames, majority } from '../../packages/rules/consensus.ts'
+import { Card, Pill, clock, meIn } from './side.tsx'
 import type { PanelProps } from './side.tsx'
+import { party } from '../../packages/world/village.ts'
 import type { World } from '../../packages/world/village.ts'
 
-export function CaptainPanel({ world, suggest }: PanelProps) {
+export function CaptainPanel({ world, player, suggest }: PanelProps) {
   if (!isStrawHat(world)) return null
   // The view leaves out the hosts' private parts (memories); the crew rules only read what every player sees.
   const shared = world as unknown as World
@@ -23,6 +25,19 @@ export function CaptainPanel({ world, suggest }: PanelProps) {
       ? <p className="hint">{hold.why}還沒結束。魯夫在等你們，原作的行程跟著順延。</p>
       : next ? <p className="hint">下一站：{islands[islandAt(next.place!)].name}（原作 {clock(minuteOf(next.at))} 抵達）。準備好了就跟魯夫說。</p>
       : <p className="hint">魯夫還沒有下一站的打算。</p>}
-    <button type="button" className="wide" disabled={!!hold || !!world.combat || !next} onClick={() => suggest('出航')}>跟魯夫出航</button>
+    {(() => {
+      // Setting sail is the crew's call: most of the party has to be ready (rules/consensus.ts).
+      const size = party(world as never).length
+      const ready = ballotNames(world as never, sailKey(shared))[1] ?? []
+      const me = meIn(world, player).name
+      const agreed = ready.includes(me)
+      return <>
+        {size > 1 && ready.length > 0 && <p className="hint">{ready.join('、')}準備好出航了（{ready.length}／{majority(size)} 票，過半數就出發）。</p>}
+        {agreed
+          ? <button type="button" className="light wide" onClick={() => suggest('取消出航準備')}>我還沒準備好</button>
+          : <button type="button" className="wide" disabled={!!hold || !!world.combat || !next} onClick={() => suggest('出航')}>
+            {size > 1 ? '我準備好跟魯夫出航' : '跟魯夫出航'}</button>}
+      </>
+    })()}
   </Card>
 }

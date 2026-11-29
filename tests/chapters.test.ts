@@ -214,3 +214,25 @@ test('章節要等原作的事開始；原作先了結就落幕，但航線照�
   assert.ok(chapterSettled(late.world, 'jaya'), '來晚了也能等下一次海流上空島')
   assert.ok(!chapterSettled(late.world, 'jaya', true))
 })
+
+test('章節的選擇要全隊過半同意：一個人點只是投票，改點別的就改投，過半才照最先提的人執行', () => {
+  const { world, member, c } = crew('nanohana')
+  for (const [id, name] of [['p1', '小舟'], ['p2', '海風']] as const) {
+    world.members.push({ id, host: false, ready: true, agree: true, approved: true })
+    const mate = world.members.at(-1)!
+    mate.character = { ...makeCharacter(character(name)), level: 35, place: 'nanohana' }
+  }
+  const [, second, third] = world.members as Member[]
+  const vote = (m: Member, option: number) => resolve(world, m, { kind: 'seaChoice', option }, '', dice(20), new Set(['host', 'p1', 'p2']))
+  const label = chapterHere(world, 'alabasta')!.scene!.choices[0].label
+  assert.match(vote(member, 1).text, new RegExp('阿浪想選擇「' + label + '」（1／2 票）'))
+  assert.equal(chapterHere(world, 'alabasta')!.scene!.title, '那諾哈娜的傳言', '一票不夠，還在同一幕')
+  // 小舟 picks the second choice instead: still nobody has a majority.
+  assert.match(vote(second, 2).text, /（1／2 票）/)
+  // 海風 agrees with 阿浪: two of three carry the first choice, made by 阿浪 who proposed it.
+  const done = vote(third, 1)
+  assert.match(done.text, /全隊 2／3 人同意。\n【[^】]+】阿浪選擇/)
+  assert.equal(chapterHere(world, 'alabasta')!.scene!.title, '雨地的賭場')
+  assert.deepEqual(Object.keys(world.choiceVotes ?? {}).filter(key => key.startsWith('chapter:')), [], '舊的一幕的票清掉了')
+  assert.ok(c)
+})

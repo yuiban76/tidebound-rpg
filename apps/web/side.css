@@ -262,6 +262,8 @@
 .sea-choices { display: grid; gap: .4rem; margin-top: .6rem; }
 .sea-choices button { display: grid; justify-items: start; gap: .1rem; text-align: left; padding: .45rem .7rem; }
 .sea-choices small { font-weight: 400; color: var(--muted); font-size: .78rem; }
+.sea-choices button[data-picked] { border-color: #b98b2d; background: #fdf4da; }
+.sea-choices small.votes { color: #8a6418; font-weight: 700; }
 .board { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
 .board li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .55rem; border: 1px solid #e0d2b0; border-radius: 6px; background: #fdf8ea; }
 .board li span { display: grid; min-width: 0; }

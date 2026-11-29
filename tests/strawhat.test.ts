@@ -6,7 +6,7 @@ import { makeCharacter, maxHP, resolve } from '../packages/rules/engine.ts'
 import { crewIsland, followCaptain, passTime, startStrawHat, storyHold, strawHatAllies } from '../packages/rules/strawhat.ts'
 import { minuteOf } from '../packages/world/canon.ts'
 import { npcFoe } from '../packages/world/foes.ts'
-import { newWorld, npcPlace } from '../packages/world/village.ts'
+import { newWorld, npcPlace, party } from '../packages/world/village.ts'
 import type { Member, World } from '../packages/world/village.ts'
 import { crewWithLuffy } from '../packages/world/strawhat.ts'
 import { expireOffers } from '../packages/rules/fruits.ts'
@@ -36,7 +36,15 @@ function act(world: World, member: Member, intent: Parameters<typeof resolve>[2]
   const time = passTime(world, result.minutes ?? 0, dice())
   return [result.text, ...time.lines].join('\n')
 }
-const sail = (world: World, member: Member) => act(world, member, { kind: 'sail', order: 'depart' })
+/** Everyone in the party says 出航 (it is a vote), the given member first; returns what the last word brought. */
+function sail(world: World, member: Member) {
+  let text = ''
+  for (const m of [member, ...party(world).filter(other => other !== member)]) {
+    text = act(world, m as Member, { kind: 'sail', order: 'depart' })
+    if (!/想跟魯夫出航（/.test(text)) break
+  }
+  return text
+}
 /** Sails on with the chapters of every island on the way already played to an end. */
 function sailTo(world: World, member: Member, island: IslandId) {
   for (let i = 0; i < 40 && crewIsland(world) !== island; i++) {
@@ -175,4 +183,19 @@ test('分開的時候跟著魯夫：夏波帝被打散後只有魯夫，經過�
   sailTo(world, member, 'impelDown')
   sailTo(world, member, 'marineford')
   assert.equal(followCaptain(world, dice()).lines.length, 0)
+})
+
+test('跟魯夫出航要全隊過半同意：一個人說了只算一票，取消準備就收回', () => {
+  const { world, member } = crew(3)
+  const [, second, third] = world.members as Member[]
+  const start = world.minute
+  assert.match(act(world, member, { kind: 'sail', order: 'depart' }), /阿浪想跟魯夫出航（1／2 票）。其他人也說「出航」就算同意/)
+  assert.equal(world.minute, start, '還沒過半，時間不動、船也不走')
+  // Taking the vote back, then two others agree: two of three is a majority.
+  assert.match(act(world, member, { kind: 'sail', order: 'unready' }), /還沒準備好出航/)
+  assert.match(act(world, second, { kind: 'sail', order: 'depart' }), /小舟想跟魯夫出航（1／2 票）/)
+  const go = act(world, third, { kind: 'sail', order: 'depart' })
+  assert.match(go, /全隊 2／3 人準備好了/)
+  assert.match(go, /【出航】/)
+  assert.equal(world.choiceVotes?.['sail:wind'], undefined, '出發後票就清掉')
 })

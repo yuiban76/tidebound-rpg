@@ -1,4 +1,4 @@
-import { chooseInChapter } from './chapters.ts'
+import { voteInChapter } from './chapters.ts'
 import { strawHatBlock } from './strawhat.ts'
 import { chooseSeaEvent, resolveBoard } from './sea-life.ts'
 import { addDeed, greetings, hearWords } from '../world/regard.ts'
@@ -224,7 +224,7 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
     return reject('戰鬥進行中。請描述攻擊、招式、防守、撤退、交涉或使用繃帶。')
   if (isCombat(intent))
     return resolveCombatAction(world, actor, intent, roll, connected)
-  const crewRule = strawHatBlock(world, intent)
+  const crewRule = strawHatBlock(world, intent, actor)
   if (crewRule) return crewRule
 
   switch (intent.kind) {
@@ -471,7 +471,8 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
     case 'challenge': return challengeGate(world, actor)
     case 'hunt': return hunt(world, actor, roll)
     // 「選擇 2」 answers the sea event waiting since landing, or else the island chapter's scene.
-    case 'seaChoice': return world.seaEvent ? chooseSeaEvent(world, actor, intent.option, roll) : chooseInChapter(world, actor, intent.option, roll)
+    // A chapter choice is the party's: it is a vote until most agree (rules/consensus.ts).
+    case 'seaChoice': return world.seaEvent ? chooseSeaEvent(world, actor, intent.option, roll) : voteInChapter(world, actor, intent.option, roll)
     case 'board': return resolveBoard(world, actor, intent.target)
     case 'gather': {
       if (!wildPlaces.includes(c.place)) return reject('這裡沒有東西可採集。山道、森林、叢林和海岸可以採草藥與木料。')

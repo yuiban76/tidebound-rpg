@@ -16,6 +16,7 @@ import { rankOf } from '../world/talents.ts'
 import { party } from '../world/village.ts'
 import type { Character, Combat, Member, World } from '../world/village.ts'
 import { beginFight } from './combat.ts'
+import { castVote, dropBallots, waitingLine } from './consensus.ts'
 import { grantXp, levelXp } from './engine.ts'
 import type { Result, Roll } from './engine.ts'
 
@@ -59,26 +60,63 @@ export function chapterSettled(world: Pick<World, 'chapters' | 'islandTasks' | '
   return !forJoining && !!chapterHere(world, island)?.closed
 }
 
-/** The party makes a choice in the chapter of the island they are on. */
-export function chooseInChapter(world: World, actor: Member, pick: number, roll: Roll): Result {
+/** Why this character cannot pick (or vote for) choice `pick` of the scene here right now, or undefined. */
+function choiceProblem(world: World, c: Character, pick: number, payer = true): string | undefined {
+  const here = chapterHere(world, islandAt(c.place))
+  if (!here) return '現在沒有等著你們決定的事。'
+  if (here.closed) return '「' + here.chapter.title + '」已經由別人了結了。'
+  if (here.done) return '「' + here.chapter.title + '」的事，你們已經辦完了。'
+  if (here.waiting) return '「' + here.chapter.title + '」還沒開始：' + opensText(here.waiting) + '以後，島上才會出事。'
+  if (!here.scene) return '「' + here.chapter.title + '」已經結束了。'
+  if (world.combat) return '戰鬥還在進行中。'
+  if (c.place !== here.scene.place) return '「' + here.scene.title + '」在' + locations[here.scene.place] + '。先到那裡。'
+  const choice = here.scene.choices[pick - 1]
+  if (!choice) return '這一幕只有 ' + here.scene.choices.length + ' 個選擇。'
+  // Before the first choice the chapter starts with the marks carried in from earlier islands.
+  const state = world.chapters?.[islandAt(c.place)] ?? {
+    scene: here.chapter.start, marks: (here.chapter.carry ?? []).filter(([flag]) => hasFlag(world, flag)).map(([, mark]) => mark), log: [],
+  }
+  // Only the one who makes the choice pays its cost; someone agreeing with them need not carry the money.
+  return choiceBlock(world, payer ? c : { money: Infinity }, choice, here.chapter, state)
+}
+
+export const chapterKey = (island: IslandId, scene: string) => 'chapter:' + island + ':' + scene
+
+/**
+ * 「選擇 N」 in a chapter is a vote (rules/consensus.ts): the choice is made once most of the party picked it, by whoever
+ * first picked it. A party of one decides at once.
+ */
+export function voteInChapter(world: World, actor: Member, pick: number, roll: Roll): Result {
   const c = actor.character!
   const island = islandAt(c.place)
   const here = chapterHere(world, island)
-  if (!here) return stop('現在沒有等著你們決定的事。')
-  if (here.closed) return stop('「' + here.chapter.title + '」已經由別人了結了。')
-  if (here.done) return stop('「' + here.chapter.title + '」的事，你們已經辦完了。')
-  if (here.waiting) return stop('「' + here.chapter.title + '」還沒開始：' + opensText(here.waiting) + '以後，島上才會出事。')
-  if (!here.scene) return stop('「' + here.chapter.title + '」已經結束了。')
-  if (world.combat) return stop('戰鬥還在進行中。')
-  const scene = here.scene
-  if (c.place !== scene.place) return stop('「' + scene.title + '」在' + locations[scene.place] + '。先到那裡。')
+  const key = here && chapterKey(island, world.chapters?.[island]?.scene ?? here.chapter.start)
+  const first = key ? world.choiceVotes?.[key]?.first[pick] : undefined
+  const problem = choiceProblem(world, c, pick, !first || first === actor.id)
+  if (problem || !here || !key) return stop(problem ?? '現在沒有等著你們決定的事。')
+  dropBallots(world, 'chapter:' + island + ':', key)
+  const scene = here.scene!
+  const vote = castVote(world, actor, key, pick)
+  if (!vote.carried) return { text: '【' + here.chapter.title + '・' + scene.title + '】' + waitingLine(c.name, '選擇「' + scene.choices[pick - 1].label + '」', vote), announce: true }
+  // The one who first picked it makes the choice, if they are still at the scene.
+  const maker = vote.by.character?.place === scene.place ? vote.by : actor
+  const result = chooseInChapter(world, maker, pick, roll)
+  const crew = party(world).length
+  return result.rejected || crew < 2 ? result : { ...result, text: '全隊 ' + vote.votes + '／' + crew + ' 人同意。\n' + result.text }
+}
+
+/** The party makes a choice in the chapter of the island they are on (after the vote, when there is a party). */
+export function chooseInChapter(world: World, actor: Member, pick: number, roll: Roll): Result {
+  const c = actor.character!
+  const island = islandAt(c.place)
+  const problem = choiceProblem(world, c, pick)
+  if (problem) return stop(problem)
+  const here = chapterHere(world, island)!
+  const scene = here.scene!
   const choice = scene.choices[pick - 1]
-  if (!choice) return stop('這一幕只有 ' + scene.choices.length + ' 個選擇。')
   const state = (world.chapters ??= {})[island] ??= {
     scene: here.chapter.start, marks: (here.chapter.carry ?? []).filter(([flag]) => hasFlag(world, flag)).map(([, mark]) => mark), log: [],
   }
-  const block = choiceBlock(world, c, choice, here.chapter, state)
-  if (block) return stop(block)
   if (choice.cost) c.money -= choice.cost
   if (choice.fight) {
     const crew = party(world).filter(m => m.character!.place === c.place && m.character!.hp > 0)

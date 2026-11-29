@@ -241,6 +241,11 @@ export type World = {
   regard?: Partial<Record<NpcId, import('./regard.ts').Regard>>
   /** A sea event waiting for the crew's choice since they landed (world/sea-life.ts). */
   seaEvent?: { id: string, island: IslandId, since: number }
+  /**
+   * Choices the party votes on (rules/consensus.ts), by key (`chapter:<island>:<scene>`, `sail:<island>`):
+   * each member's pick, and who first picked each option.
+   */
+  choiceVotes?: Record<string, { picks: Record<string, number>, first: Record<number, string> }>
   /** Where the party is in each island chapter (world/chapters.ts): the scene, what they found, what happened, the ending. */
   chapters?: Partial<Record<IslandId, { scene: string, marks: string[], log: string[], ending?: string }>>
   /** Bounty board targets already brought in. */
