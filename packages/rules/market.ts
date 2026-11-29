@@ -33,8 +33,22 @@ function refuses(trader: TraderId | undefined, c: Character, lawful?: boolean) {
     return '軍需商看了看你的懸賞單，說海軍的東西不賣給通緝犯。'
 }
 
-export function buyWare(world: World, actor: Member, name: string) {
+/** At most this many of one thing in a single purchase. */
+export const bulkLimit = 99
+
+/**
+ * Buys `count` of one ware (one by default). The shop's stock caps it: what is left is sold and the text says so.
+ * Money never stretches: when the whole lot costs more than the character has, nothing is bought and the text says how
+ * many they can afford. Weapons, armor and forged pieces come one at a time.
+ */
+export function buyWare(world: World, actor: Member, name: string, count = 1) {
   const c = actor.character!
+  const wanted = Math.max(1, Math.min(bulkLimit, Math.floor(count) || 1))
+  /** "繃帶" for one, "繃帶 ×5" for a lot. */
+  const lot = (label: string, n: number) => n > 1 ? label + ' ×' + n : label
+  /** Why a lot of n at this unit price cannot be paid for, or undefined. */
+  const short = (label: string, unit: number, n: number) => c.money >= unit * n ? undefined
+    : lot(label, n) + '要 ' + beli(unit * n) + '，你只有 ' + beli(c.money) + (c.money >= unit ? '，最多買得起 ' + Math.floor(c.money / unit) + ' 個。' : '。')
   const trader = traderHere(world, c)
   const island = islandAt(c.place)
   const good = goodByName(name)
@@ -45,22 +59,27 @@ export function buyWare(world: World, actor: Member, name: string) {
       ((traderWares as readonly string[]).includes(good) ? '，各島港口的潮行商會行商也有賣' : '') + '。')
     const refused = fromTrader && refuses(fromTrader, c)
     if (refused) return reject(refused)
+    const weapon = (Object.keys(weaponItems) as (keyof typeof weaponItems)[]).find(id => weaponItems[id] === item.label)
+    let n = weapon ? 1 : wanted
+    let soldOut = ''
     if (!fromTrader) {
       world.stock[good] ??= item.initial
       if (!world.stock[good]) return reject(item.label + '已售完。')
+      if (world.stock[good] < n) { soldOut = '店裡只剩 ' + world.stock[good] + ' 個，全部買下了。'; n = world.stock[good] }
     }
     const feeling = fromTrader ? regardPrice(world, fromTrader) : 1
     if (feeling === 'refuse') return reject(npcs[fromTrader!] + '冷冷地看著你們：「我不做你們的生意。」')
     const price = Math.round(priceFor(world, island, fromTrader, item.price) * pct(fxOf(c, 'shopPct')) * feeling)
-    if (c.money < price) return reject(item.label + '要 ' + beli(price) + '，你只有 ' + beli(c.money) + '。')
-    if (!fromTrader) world.stock[good]--
-    c.money -= price
-    c.inventory[item.label] = (c.inventory[item.label] ?? 0) + 1
-    const weapon = (Object.keys(weaponItems) as (keyof typeof weaponItems)[]).find(id => weaponItems[id] === item.label)
-    let note = ''
-    if (weapon && c.weapon === 'fist') { c.weapon = weapon; note = '你改用' + item.label + '。' }
-    else if (weapon && c.weapon !== weapon) note = '可輸入「改用' + item.label + '」換武器。'
-    return { text: (fromTrader ? npcs[fromTrader] + '把' + item.label + '交給你。' : '') + '購入' + item.label + '，支出 ' + beli(price) + '。' + note, minutes: 3 }
+    const broke = short(item.label, price, n)
+    if (broke) return reject(broke)
+    if (!fromTrader) world.stock[good] -= n
+    c.money -= price * n
+    c.inventory[item.label] = (c.inventory[item.label] ?? 0) + n
+    let note = weapon && wanted > 1 ? '武器一次只買一把。' : ''
+    if (weapon && c.weapon === 'fist') { c.weapon = weapon; note += '你改用' + item.label + '。' }
+    else if (weapon && c.weapon !== weapon) note += '可輸入「改用' + item.label + '」換武器。'
+    return { text: (fromTrader ? npcs[fromTrader] + '把' + lot(item.label, n) + '交給你。' : '') + soldOut + '購入' + lot(item.label, n) + '，支出 ' + beli(price * n) +
+      (n > 1 ? '（每個 ' + beli(price) + '）' : '') + '。' + note, minutes: 3 }
   }
   const id = specialByName(name)
   if (!id) return reject('沒有叫「' + name + '」的商品。')
@@ -72,9 +91,12 @@ export function buyWare(world: World, actor: Member, name: string) {
   const feeling = regardPrice(world, trader)
   if (feeling === 'refuse') return reject(npcs[trader] + '冷冷地看著你們：「我不做你們的生意。」')
   const price = Math.round(priceFor(world, island, trader, ware.price) * pct(fxOf(c, 'shopPct')) * feeling)
-  if (c.money < price) return reject(ware.label + '要 ' + beli(price) + '，你只有 ' + beli(c.money) + '。')
-  c.money -= price
-  let note = ''
+  // Food, medicine and supplies come in lots; a weapon or a set of armor is one piece.
+  const n = ware.kind === 'weapon' || ware.kind === 'armor' ? 1 : wanted
+  const broke = short(ware.label, price, n)
+  if (broke) return reject(broke)
+  c.money -= price * n
+  let note = n < wanted ? (ware.kind === 'weapon' ? '武器' : '防具') + '一次只買一件。' : ''
   if (ware.kind === 'weapon') {
     // A forged weapon: the plain weapon item plus its forge tier (forge.ts keeps tiers per weapon kind).
     const base = weaponItems[ware.weapon!]
@@ -82,9 +104,10 @@ export function buyWare(world: World, actor: Member, name: string) {
     ;(c.gear ??= {})[ware.weapon!] = Math.max(c.gear[ware.weapon!] ?? 0, ware.tier!)
     if (c.weapon === 'fist' || c.weapon === ware.weapon) { c.weapon = ware.weapon!; note = '你改用' + weaponLabel(c, weaponNames[c.weapon]) + '。' }
     else note = '可輸入「改用' + base + '」換武器。'
-  } else c.inventory[ware.label] = (c.inventory[ware.label] ?? 0) + 1
+  } else c.inventory[ware.label] = (c.inventory[ware.label] ?? 0) + n
   addDeed(world, trader, c.name + '常來光顧', 2, 'customer', 12)
-  return { text: npcs[trader] + '把' + ware.label + '交給你。購入' + ware.label + '，支出 ' + beli(price) + '。' + ware.text + '。' + note, minutes: 3 }
+  return { text: npcs[trader] + '把' + lot(ware.label, n) + '交給你。購入' + lot(ware.label, n) + '，支出 ' + beli(price * n) + (n > 1 ? '（每個 ' + beli(price) + '）' : '') + '。' +
+    ware.text + '。' + note, minutes: 3 }
 }
 
 /** Merchants buy goods and specialties back for half the list price. Bounty slips go to the Marines or a broker instead. */

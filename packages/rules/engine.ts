@@ -300,7 +300,7 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
       const text = label + ' D20 ' + natural + '，合計 ' + total + '／' + dc + '，' + (total >= dc ? '成功。' : '未成功。')
       return withXp({ text, minutes: 5 }, total >= dc ? grantXp(c, levelXp(c, .03, 5), 'check:' + intent.method + ':' + c.place) : '')
     }
-    case 'buy': return buyWare(world, actor, intent.item)
+    case 'buy': return buyWare(world, actor, intent.item, intent.count)
     case 'sell': return sellWare(world, actor, intent.item, intent.count)
     case 'bounty': return cashSlips(world, actor)
     case 'upgrade': {

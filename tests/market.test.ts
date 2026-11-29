@@ -167,3 +167,39 @@ test('特產的說明都有數字，價格都是正數', () => {
     assert.ok(ware.price > 0 && ware.text.length > 0, id)
   }
 })
+
+test('補給品可以批量購買：繃帶、火槍彈藥一次買很多；店裡不夠就全買下，錢不夠就說最多買得起幾個', () => {
+  for (const [text, count] of [['買10個繃帶', 10], ['買十捲繃帶', 10], ['買二十五發火槍彈藥', 25], ['買繃帶x5', 5], ['買 20 發火槍彈藥', 20], ['買繃帶十個', 10]] as const)
+    assert.equal((familiarIntent(text) as { count?: number }).count, count, text)
+  assert.equal((familiarIntent('買繃帶') as { count?: number }).count, undefined)
+
+  const { world, member, c } = solo('dock')
+  c.money = 1_000_000
+  const bought = act(world, member, { kind: 'buy', item: 'bullets', count: 10 })
+  assert.match(bought.text, /購入火槍彈藥 ×10，支出 .*（每個 /)
+  assert.equal(c.inventory['火槍彈藥'], 10)
+  assert.equal(c.money, 1_000_000 - 10 * 1_500)
+  // Two left on the shelf: those are sold, and the text says so.
+  const rest = act(world, member, { kind: 'buy', item: 'bullets', count: 10 })
+  assert.match(rest.text, /店裡只剩 2 個，全部買下了/)
+  assert.equal(c.inventory['火槍彈藥'], 12)
+
+  c.money = 9_000
+  const broke = act(world, member, { kind: 'buy', item: 'bandage', count: 3 })
+  assert.match(broke.text, /最多買得起 2 個/)
+  assert.equal(c.inventory['繃帶'] ?? 0, 0, '錢不夠時一個都不買')
+  assert.equal(c.money, 9_000)
+
+  // A weapon is one piece however many are asked for.
+  c.money = 1_000_000
+  assert.match(act(world, member, { kind: 'buy', item: 'staff', count: 3 }).text, /武器一次只買一把/)
+  assert.equal(c.inventory['鐵棍'], 1)
+})
+
+test('行商的食物和藥也能批量買，武器和防具一次一件', () => {
+  const seller = (Object.keys(traderSpecials) as (keyof typeof traderSpecials)[]).find(id => traderSpecials[id].includes('meat'))!
+  const { world, member, c } = solo(traders[seller].place)
+  c.money = 10_000_000
+  assert.match(act(world, member, { kind: 'buy', item: 'meat', count: 6 }).text, /購入帶骨肉 ×6/)
+  assert.equal(c.inventory['帶骨肉'], 6)
+})

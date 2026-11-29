@@ -23,7 +23,7 @@ const act = (world: World, member: Member, intent: Parameters<typeof resolve>[2]
 
 test('商店商品直接用名稱購買，不需要 AI；鐵匠鋪可當地點名', () => {
   assert.deepEqual(familiarIntent('買繃帶'), { kind: 'buy', item: 'bandage' })
-  assert.deepEqual(familiarIntent('買兩捲繃帶'), { kind: 'buy', item: 'bandage' })
+  assert.deepEqual(familiarIntent('買兩捲繃帶'), { kind: 'buy', item: 'bandage', count: 2 })
   assert.deepEqual(familiarIntent('購買水壺'), { kind: 'buy', item: 'waterskin' })
   assert.equal(familiarIntent('買一些好吃的')?.kind === 'buy', false)
   assert.deepEqual(familiarIntent('去鐵匠鋪', 'dock'), { kind: 'move', to: 'square' })

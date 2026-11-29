@@ -122,7 +122,7 @@ export const intentSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('rest'), sleep: z.boolean() }),
   z.strictObject({ kind: z.literal('aid'), patient: z.string().min(1).max(24) }),
   /** A goods id or name (village.ts goods), or a merchant specialty id or name (world/market.ts). */
-  z.strictObject({ kind: z.literal('buy'), item: z.string().trim().min(1).max(30) }),
+  z.strictObject({ kind: z.literal('buy'), item: z.string().trim().min(1).max(30), count: z.number().int().min(1).max(99).optional() }),
   z.strictObject({ kind: z.literal('sell'), item: z.string().trim().min(1).max(40), count: z.number().int().min(1).max(99).optional() }),
   z.strictObject({ kind: z.literal('bounty') }),
   // Reforge the held weapon at a forge; use eats or drinks a carried restorative (傷藥).

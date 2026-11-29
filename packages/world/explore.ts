@@ -242,6 +242,26 @@ function seaIntent(text: string): Intent | undefined {
   if (/^(?:出海|出航|啟航|開船)$/.test(text)) return { kind: 'sail', order: 'depart' }
 }
 
+
+/**
+ * 「買 N 單位 名稱」, 「買 名稱 N 單位」, 「買 名稱 x N」 or 「買 名稱 N」: groups 1/3/4/5 hold the count, group 2 the name.
+ * Counts are digits or Chinese numerals; units are the measure words people put after them (個、捲、發、瓶…).
+ */
+const buying = /^(?:買|購買)\s*([一兩二三四五六七八九十百\d]+)?\s*(?:個|份|捲|把|瓶|罐|支|只|包|發|盒|組|顆|塊|件|袋|箱)?\s*(.+?)\s*(?:[x×*＊]\s*(\d+)|([一兩二三四五六七八九十百\d]+)\s*(?:個|份|捲|把|瓶|罐|支|只|包|發|盒|組|顆|塊|件|袋|箱)|\s(\d+))?$/
+/** A count as people write it: digits, or Chinese up to the hundreds (「十二」 12, 「兩」 2, 「二十五」 25). */
+export function countOf(text: string): number | undefined {
+  if (!text) return undefined
+  if (/^\d+$/.test(text)) return Number(text)
+  const digit: Record<string, number> = { 一: 1, 兩: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+  let total = 0, current = 0
+  for (const ch of text) {
+    if (ch in digit) current = digit[ch]
+    else if (ch === '十') { total += (current || 1) * 10; current = 0 }
+    else if (ch === '百') { total += (current || 1) * 100; current = 0 }
+    else return undefined
+  }
+  return total + current || undefined
+}
 export function familiarIntent(input: string, here?: LocationId): Intent | undefined {
   const question = sceneQuestion(input)
   if (question) return { kind: question }
@@ -320,12 +340,14 @@ export function familiarIntent(input: string, here?: LocationId): Intent | undef
   if (/^(?:買|購買)(?:一瓶|一罐|一份)?傷藥$/.test(text)) return { kind: 'buy', item: 'tonic' }
   if (/^(?:買|購買)(?:一把)?(?:普通)?武士刀$/.test(text)) return { kind: 'buy', item: 'sword' }
   if (/^(?:買|購買)(?:一個)?(?:記錄指針|永久指針|指針)$/.test(text)) return { kind: 'buy', item: 'logPose' }
-  // Any shop item by its name ("買繃帶", "買兩捲繃帶", "購買水壺"), so buying never depends on the AI.
-  const shopping = /^(?:買|購買)(?:[一兩二三四五六七八九十\d]+)?(?:個|份|捲|把|瓶|罐|支|只|包)?\s*(.+)$/.exec(text)
-  const ware = shopping && (Object.keys(goods) as Good[]).find(id => goods[id].label === shopping[1].trim())
-  if (ware) return { kind: 'buy', item: ware }
-  const specialty = shopping && specialByLabel(shopping[1].trim())
-  if (specialty) return { kind: 'buy', item: specialty }
+  // Any shop item by its name, one or a lot ("買繃帶", "買十捲繃帶", "買 20 發火槍彈藥", "買繃帶x5"), so buying never depends on the AI.
+  const shopping = buying.exec(text)
+  const lot = shopping && countOf(shopping[1] ?? shopping[3] ?? shopping[4] ?? shopping[5] ?? '')
+  const amount = lot && lot > 1 ? { count: Math.min(99, lot) } : {}
+  const ware = shopping && (Object.keys(goods) as Good[]).find(id => goods[id].label === shopping[2].trim())
+  if (ware) return { kind: 'buy', item: ware, ...amount }
+  const specialty = shopping && specialByLabel(shopping[2].trim())
+  if (specialty) return { kind: 'buy', item: specialty, ...amount }
   if (/^(?:兌換|兑換|換)?賞金單$|^(?:領|領取)賞金$|^(?:兌換|賣掉?)賞金單$/.test(text)) return { kind: 'bounty' }
   const selling = /^(?:賣掉?|出售|變賣)(?:[一兩二三四五六七八九十\d]+)?(?:個|份|捲|把|瓶|罐|支|只|包|件|塊)?\s*(.+)$/.exec(text)
   if (selling && !/船/.test(selling[1])) return { kind: 'sell', item: selling[1].trim() }

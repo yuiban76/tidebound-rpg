@@ -1,0 +1,3 @@
+/* 商店：批量購買的按鈕排在單價下面，一排靠右 */
+.row-actions:has(> .lots) { flex-direction: column; align-items: flex-end; }
+.lots { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
