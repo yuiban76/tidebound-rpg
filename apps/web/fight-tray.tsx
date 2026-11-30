@@ -3,6 +3,8 @@ import type { Fighter, Strike } from '../../packages/world/strikes.ts'
 import { Die, diceHold, diceTumble, toneOf, verdict } from './dice.tsx'
 import effects, { glow, rnd, sparks, star } from './fx.ts'
 import type { Fx, G } from './fx.ts'
+import { afterimage, aura, crossCut, hakiBolts, impact, shatter, soundWord, spotlight, variantOf } from './flair.ts'
+import type { Variant } from './flair.ts'
 import './fight-tray.css'
 
 const serif = '"Noto Serif TC", "Songti TC", PMingLiU, serif'
@@ -11,7 +13,7 @@ const clamp01 = (t: number) => Math.max(0, Math.min(1, t))
 const settle = 520
 const linger = 520
 
-type Beat = { strike: Strike, fx: Fx, wind: number, travel: number, stop: number, after: number, start: number, combo: number, chained: boolean }
+type Beat = { strike: Strike, fx: Fx, wind: number, travel: number, stop: number, after: number, start: number, combo: number, chained: boolean, v: Variant }
 /** Where an effect is painted before it is turned to point from one name to the other. */
 const origin = { x: 260, y: 220, floor: 76 }
 
@@ -26,7 +28,7 @@ export function schedule(strikes: Strike[]): { beats: Beat[], total: number } {
     const chained = !!before && before.from === strike.from && before.to === strike.to
     combo = before && before.side === strike.side && before.to === strike.to ? combo + 1 : 1
     const beat: Beat = {
-      strike, fx, start: at, combo, chained,
+      strike, fx, start: at, combo, chained, v: variantOf(strike.effect, strike.move, strike.power, i * 7 + strike.damage % 97 + 1),
       wind: pace * (chained ? 110 : strike.power >= 1.8 ? 640 : strike.power >= 1.35 ? 380 : 240),
       travel: pace * (fx.ranged ? 250 : 190),
       stop: 46 + strike.power * 40 + (fx.heavy ?? 0) * 50 + (strike.crit ? 80 : 0) + (strike.ko ? 100 : 0),
@@ -94,13 +96,15 @@ export type Frame = {
   /** How far the attacker's and the target's cards move, and how hard the tray shakes. */
   from: Point, to: Point, shake: Point
   beat: Beat, landed: boolean, frozen: boolean
+  /** How far the tray punches in on a big hit, whether it flashes to a negative impact frame, and how far a felled target spins. */
+  zoom: number, invert: boolean, spin: number
 }
 
 /** Paints the effects at `time`, flying from the attacker's name to the target's, and says where the cards should be. */
-export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, at: (name: string) => Point, tray: Box): Frame {
+export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, at: (name: string) => Point, tray: Box, calm = false): Frame {
   const index = Math.max(0, beats.findLastIndex(beat => beat.start <= time))
   const beat = beats[index]
-  const { strike, fx } = beat
+  const { strike, fx, v } = beat
   const a = at(strike.from)
   const b = at(strike.to)
   const t = time - beat.start
@@ -126,7 +130,10 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
   const thrown = landed ? (strike.ko ? 34 : 12 + 9 * power + 8 * heavy) * (frozen ? 1 : (1 - q) ** 2) : 0
   const force = landed ? (frozen ? 1 : (1 - q) ** 3) * (3 + 4.5 * power + 7 * heavy + (strike.crit ? 5 : 0)) : 0
   const rock = (n: number) => (rnd(jitter, n) - .5) * 2
-  const from = { x: unit.x * rush, y: unit.y * rush }
+  // A melee rush may leap over or come in low instead of dashing straight.
+  const hop = !fx.ranged && !landed ? v.hop * 34 * Math.sin(travel * Math.PI) : 0
+  const from = { x: unit.x * rush - unit.y * hop, y: unit.y * rush + unit.x * hop }
+  const self = { x: a.x + from.x, y: a.y + from.y }
   const to = { x: unit.x * thrown + rock(3) * force * .8, y: unit.y * thrown + rock(4) * force * .8 }
 
   // Colour and lines fill the tray only; the blows themselves may burst out of it.
@@ -136,6 +143,13 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
   if (fx.flood && landed && q < .5) { c.globalAlpha = .34 * (frozen ? 1 : 1 - q * 2); c.fillStyle = fx.flood; c.fillRect(tray.x, tray.y, tray.w, tray.h); c.globalAlpha = 1 }
   if (frozen && (dramatic || strike.crit)) focusLines(c, b.x, b.y, tray.w + tray.h, 80 * scale + 30, power >= 1.8 || strike.ko ? '#05070a' : '#ffffff', .6, jitter % 4)
   c.restore()
+
+  // The build-up: the screen dims around a big move, power gathers on the attacker, a rush leaves an afterimage.
+  const span = scale * .6 + .4
+  if (power >= 1.8 && !landed) spotlight(c, self, Math.max(tray.w, tray.h) * .55, ease(clamp01(t / (beat.wind * .5))) * (t < beat.wind ? 1 : 1 - travel))
+  if (!landed && !beat.chained && (power >= 1.35 || v.haki)) aura(c, self, t < beat.wind ? wind : 1 - travel, fx.hue, power, span, seed, time)
+  if (v.haki && (!landed || frozen)) hakiBolts(c, landed ? b : self, 130 * span, landed ? 1 : wind, seed, time)
+  if (!fx.ranged && (travel > 0 || landed)) afterimage(c, a, self, fx.hue, span, landed ? frozen ? .8 : (1 - q) * .8 : travel)
 
   // Effects are drawn left to right around `origin`, then turned to point from one name to the other.
   const g: G = {
@@ -149,6 +163,8 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
   c.rotate(Math.atan2(dy, Math.abs(dx)))
   c.scale(scale, scale)
   c.translate(-origin.x, -origin.y)
+  // Half the blows come from the other side: a cut from below instead of above.
+  if (v.mirror) { c.translate(0, origin.y * 2); c.scale(1, -1) }
   if (!landed && t < beat.wind) { c.save(); glow(c, origin.x, origin.y, (46 + 42 * power) * wind, fx.hue[1], .6); fx.charge?.(g, wind); c.restore() }
   if (t >= beat.wind && !landed) { c.save(); glow(c, g.ax, g.ay, 30 + 18 * power, fx.hue[1], .5); fx.travel?.(g, travel); c.restore() }
   if (landed) {
@@ -167,6 +183,13 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
   // One white flash over the target on the very moment of the hit.
   const flash = t - hitAt
   if (landed && flash < 50) glow(c, b.x, b.y, 170 * scale + 60 * power, '#ffffff', 1 - flash / 60)
+  if (landed) {
+    // Time after the hit, crawling while the blow hangs and running once it is let go.
+    const k = flash < beat.stop ? flash / beat.stop * .12 : .12 + .88 * q
+    impact(c, b, k, v, fx.hue, power, span, seed, unit, time)
+    if (strike.crit) crossCut(c, b, k, span)
+    if (strike.ko) shatter(c, b, k, span, seed)
+  }
 
   // --- Lettering ---------------------------------------------------------------------------------------------------
   const small = tray.w < 460
@@ -201,6 +224,10 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
     const fadeOut = rise > .78 ? 1 - (rise - .78) / .22 : 1
     const size = (small ? 28 : 38) + 9 * power + (strike.crit ? 12 : 0)
     lettering(c, '−' + strike.damage, inside(b.x, 50), b.y - 6 - rise * 34, size * (1 + 1.1 * (1 - ease(pop))), strike.crit ? '#ffe14a' : foe ? '#ff8a7a' : '#ffffff', strike.crit ? '#a0350f' : '#14181c', (rnd(seed, 3) - .5) * .16, fadeOut)
+    // The sound of it, off to one side of the target and above.
+    const sound = beat.chained ? .62 : power >= 1.8 || strike.ko ? 1.25 : 1
+    soundWord(c, v.sound, { x: inside(b.x + v.side * 96 * span, 70), y: Math.max(tray.y - 40, b.y - 96 * span - 10) }, (small ? 30 : 44) * sound * span, pop, fadeOut,
+      v.side * -.16 + (rnd(seed, 13) - .5) * .12, fx.hue, frozen ? 1 : 0)
     if (strike.crit) lettering(c, '會心一擊！', inside(b.x, 60), b.y + 30 - rise * 20, small ? 19 : 25, '#fff3b0', '#a0350f', -.06, clamp01(pop) * fadeOut)
     if (beat.combo > 1 && !foe) lettering(c, beat.combo + ' 連擊', tray.x + tray.w / 2, tray.y + (small ? 24 : 30), (small ? 20 : 28) * (1.6 - .6 * ease(pop)), '#ffd24a', '#14181c', -.08, fadeOut)
     if (strike.ko) {
@@ -208,7 +235,13 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
       if (stamp > 0) lettering(c, '擊倒', inside(b.x, 60), b.y + 34, (small ? 34 : 48) * (2.4 - 1.4 * ease(stamp)), foe ? '#e04a3a' : '#ffffff', foe ? '#14181c' : '#b5261c', -.14, stamp * fadeOut)
     }
   }
-  return { from, to, shake: { x: rock(1) * force, y: rock(2) * force }, beat, landed, frozen }
+  // A big hit punches the view in and flashes one negative frame, the way a manga panel does.
+  const punch = calm || !landed ? 0 : power >= 1.8 || strike.ko ? .05 : strike.crit ? .035 : power >= 1.35 ? .018 : 0
+  const zoom = 1 + punch * (frozen ? 1 : (1 - ease(clamp01(q * 3))))
+  const invert = !calm && landed && (power >= 1.8 || strike.crit || strike.ko) && (flash < 55 || (flash > 95 && flash < 130))
+  const spin = landed && strike.ko && !calm ? Math.sign(unit.x || 1) * 16 * ease(clamp01((t - hitAt) / (beat.stop + beat.after * .4))) : 0
+  const shake = calm ? { x: 0, y: 0 } : { x: rock(1) * force, y: rock(2) * force }
+  return { from, to, shake, beat, landed, frozen, zoom, invert, spin }
 }
 
 export type Vital = { hp: number, max: number, /** HP once the whole round is over. */ end: number }
@@ -256,7 +289,7 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
     }
     // Where the names sit while nothing is moving.
     const measure = () => {
-      for (const element of [tray, ...cards.values()]) element.style.translate = ''
+      for (const element of [tray, ...cards.values()]) { element.style.translate = ''; element.style.rotate = ''; element.style.scale = '' }
       const rect = tray.getBoundingClientRect()
       box = { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
       places = new Map([...cards].map(([name, card]) => {
@@ -278,18 +311,25 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
       const time = now - start
       c.clearRect(0, 0, window.innerWidth, window.innerHeight)
       if (time >= total) {
-        for (const [name, card] of cards) { card.style.translate = ''; card.dataset.state = ''; const vital = plan.current.vitals[name]; if (vital) { hp.set(name, vital.end); bar(name) } }
+        for (const [name, card] of cards) { card.style.translate = ''; card.style.rotate = ''; card.dataset.state = ''; const vital = plan.current.vitals[name]; if (vital) { hp.set(name, vital.end); bar(name) } }
         tray.style.translate = ''
+        tray.style.scale = ''
+        delete tray.dataset.impact
         if (time >= total + linger) { done.current(); return }
       } else {
-        const shown = paint(c, beats, time, centre, box)
+        const shown = paint(c, beats, time, centre, box, still)
         const { strike } = shown.beat
         for (const [name, card] of cards) {
           const role = name === strike.from ? 'act' : name === strike.to ? shown.landed ? 'hit' : 'aim' : 'dim'
           if (card.dataset.state !== role) card.dataset.state = role
           move(card, name === strike.from ? shown.from : name === strike.to ? shown.to : { x: 0, y: 0 })
+          // A felled name stays tilted where it fell.
+          if (name === strike.to && shown.spin) card.style.rotate = shown.spin.toFixed(1) + 'deg'
         }
         move(tray, shown.shake)
+        tray.style.scale = shown.zoom === 1 ? '' : shown.zoom.toFixed(3)
+        if (shown.invert) tray.dataset.impact = ''
+        else delete tray.dataset.impact
         if (shown.landed && !hit.has(shown.beat.start)) {
           hit.add(shown.beat.start)
           hp.set(strike.to, strike.hp ?? Math.max(0, (hp.get(strike.to) ?? 0) - strike.damage))

@@ -42,6 +42,8 @@
 .fighter[data-state='act'] .fighter-name { box-shadow: 0 0 0 3px #ffe9a0, 0 0 18px #ffd24a; }
 .fighter[data-state='hit'] .fighter-name { background: #fff; color: #b5261c; box-shadow: 0 0 0 3px #ff6a4a, 0 0 18px #ff5a3a; }
 .fighter[data-down] { filter: grayscale(.9) brightness(.65); }
+/* One negative frame on a big hit, like a manga impact panel. */
+.fight-tray[data-impact] { filter: invert(1) grayscale(1) contrast(1.6); }
 .fighter[data-down] .fighter-name { text-decoration: line-through; }
 .fight-tray > p { margin: .3rem 0 0; text-align: center; font-size: .74rem; opacity: .6; }
 @keyframes fight-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.94); } }
