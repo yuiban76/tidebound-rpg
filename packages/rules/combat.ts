@@ -196,6 +196,8 @@ export function resolveCombatAction(world: World, actor: Member, choice: CombatC
   let rally = ''
   if (!combat) {
     if (choice.kind === 'useItem') {
+      const tool = soakTool(choice.item)
+      if (tool) return stop(tool.label + '要在戰鬥中對自然系的對手用（例如怕水的克洛克達爾）：先攻擊他，戰鬥開始後再' + (tool.weakness === 'water' ? '潑水' : '用' + tool.label) + '。')
       if (!/繃帶|草藥/.test(choice.item)) return stop('目前只有繃帶或草藥能在這裡使用。')
       const used = useBandage(world, actor, choice.target)
       return typeof used === 'string' ? stop(used) : { text: used.text, minutes: 5 }
@@ -407,7 +409,7 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
       if (!foe) continue
       const solid = canHurt(foe, fighter)
       if (solid === false) {
-        lines.push(fighter.name + '的' + move + '穿過了' + foe.name + '的身體，自然系的能力讓攻擊沒有效果。' + weakHint(foe))
+        lines.push(fighter.name + '的' + move + '穿過了' + foe.name + '的身體，自然系的能力讓攻擊沒有效果。' + weakHint(foe, fighter))
         continue
       }
       if (solid === 'seastone') lines.push(fighter.name + '握著海樓石十手，' + foe.name + '的身體在這一擊中變得實在。')
@@ -547,7 +549,10 @@ function canHurt(foe: Foe, fighter: Character): boolean | 'seastone' | 'haki' {
 }
 
 /** A nudge toward whatever works on this logia foe, so a stuck party always knows there is a way (or that there is none yet). */
-function weakHint(foe: Foe) {
+function weakHint(foe: Foe, fighter?: Character) {
+  // Carrying the thing that works is not enough: it has to be used. Say so plainly to whoever holds it.
+  const held = fighter && soakTools.find(tool => foe.weak?.includes(tool.weakness) && fighter.inventory[tool.label])
+  if (held) return '\n（你身上有' + held.label + '：要拿出來用才有效。按戰鬥面板的「' + (held.weakness === 'water' ? '潑水' : '用衝擊貝') + '」，或輸入「用' + held.label + '對' + foe.name + '」，他會現形 ' + held.rounds + ' 回合，這段時間大家都打得到。）'
   if (!foe.weak?.length) return '\n（這種對手現在的你們碰不到，先避開，等學會別的本事再說：兩年修行後學會的武裝色霸氣打得到自然系。）'
   const tips = {
     water: '沙一遇水就會變重，也許能用水壺讓他現形（那諾哈娜的雜貨攤有賣）。',
@@ -833,7 +838,7 @@ function useBattleItem(combat: Combat, member: Member, id: SpecialId, target: st
     lastHit.set(foe.id, member)
     return { text: c.name + '把鹽塞進' + foe.name + '嘴裡，影子從它身上飛走，殭屍當場倒下了！' }
   }
-  if (canHurt(foe, c) === false) return { text: c.name + '的火焰穿過了' + foe.name + '的身體，自然系讓這一擊落空。' + weakHint(foe) }
+  if (canHurt(foe, c) === false) return { text: c.name + '的火焰穿過了' + foe.name + '的身體，自然系讓這一擊落空。' + weakHint(foe, c) }
   const damage = (15 + c.level) * scale
   foe.hp = Math.max(0, foe.hp - damage)
   if (!foe.hp) { foe.down = true; lastHit.set(foe.id, member) }

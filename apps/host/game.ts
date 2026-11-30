@@ -303,8 +303,8 @@ export class Game {
         combat: combat && {
           round: combat.round, place: combat.place, participants: combat.participants, locked: Object.keys(combat.choices),
           atSea: !!combat.sea,
-          foes: combat.foes.map(({ id, name, npc, tier, faction, hp, maxHp, logia, exposed, breached, bounty, down, surrendered }) =>
-            ({ id, name, npc, tier, faction, hp, maxHp, logia, exposed, breached, bounty, down, surrendered })),
+          foes: combat.foes.map(({ id, name, npc, tier, faction, hp, maxHp, logia, weak, exposed, breached, bounty, down, surrendered }) =>
+            ({ id, name, npc, tier, faction, hp, maxHp, logia, weak, exposed, breached, bounty, down, surrendered })),
           waitingForConnection: combat.participants.some(id => !connected.has(id)),
         },
       },

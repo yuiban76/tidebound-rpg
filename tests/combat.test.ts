@@ -7,6 +7,7 @@ import type { Member, World } from '../packages/world/village.ts'
 import { advanceTimeline } from '../packages/world/timeline.ts'
 import type { LocationId } from '../packages/shared/protocol.ts'
 import { character } from './fixtures.ts'
+import { familiarIntent } from '../packages/world/explore.ts'
 import { gruntFoe } from '../packages/world/foes.ts'
 import { breachDef, styles } from '../packages/rules/combat.ts'
 
@@ -46,6 +47,30 @@ test('自然系的身體讓普通攻擊穿過，對手照樣反擊', () => {
   assert.match(result.text, /斯摩格反擊旅人/)
   assert.equal(world.combat?.foes[0].hp, world.combat?.foes[0].maxHp)
   assert.equal(c.hp > 0, true)
+})
+
+test('身上有水壺不會自動生效：打不到克洛克達爾時提示要潑水，潑了之後三回合大家都打得到', () => {
+  const { world, member, c } = solo('rainbase')
+  // Strong enough to hit his defence once he is solid (spec: a natural 20 does not ignore defence).
+  c.level = 40
+  c.skillRanks['格鬥'] = 8
+  c.inventory['水壺'] = 1
+  assert.match(act(world, member, familiarIntent('潑水')!).text, /水壺要在戰鬥中對自然系的對手用.*先攻擊他/)
+  c.hp = 99_999
+  const miss = act(world, member, { kind: 'attack', target: '克洛克達爾' }, dice(20, 1))
+  assert.match(miss.text, /穿過了克洛克達爾的身體/)
+  assert.match(miss.text, /你身上有水壺：要拿出來用才有效。按戰鬥面板的「潑水」/)
+  c.hp = 99_999
+  assert.equal(familiarIntent('用水壺對克洛克達爾')?.kind, 'useItem')
+  const soak = act(world, member, familiarIntent('用水壺對克洛克達爾')!, dice(1))
+  assert.match(soak.text, /把水潑向克洛克達爾！他的身體變得實在，接下來 3 回合/)
+  assert.equal(c.inventory['水壺'], undefined, '水壺用掉了')
+  c.hp = 99_999
+  const crocodile = world.combat!.foes.find(foe => foe.npc === 'crocodile')!
+  const before = crocodile.hp
+  const hit = act(world, member, { kind: 'attack', target: '克洛克達爾' }, dice(20, 6, 6, 6, 1))
+  assert.doesNotMatch(hit.text, /穿過了克洛克達爾/)
+  assert.ok(crocodile.hp < before, '現形時打得到：' + hit.text)
 })
 
 test('招式依等級扣 STA；自創招式只能用已建立的名稱，連續攻擊打兩下', () => {

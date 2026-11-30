@@ -12,6 +12,8 @@ import { Card, More } from './side.tsx'
 
 type Combat = NonNullable<View['world']['combat']>
 const styleLabels = { special: '基礎特殊招式・3 STA', advanced: '進階招式・5 STA', flurry: '連續攻擊・7 STA' }
+/** What makes a logia body solid for a few rounds, and what the button says. */
+const soaks = [{ label: '水壺', weakness: 'water', command: '潑水：' }, { label: '衝擊貝', weakness: 'dial', command: '衝擊貝震：' }] as const
 
 /** The fight in progress: who is left standing and one-click commands for this round. */
 export function CombatPanel({ combat, guns, character, player, suggest }: {
@@ -47,6 +49,12 @@ export function CombatPanel({ combat, guns, character, player, suggest }: {
       {fxOf(character, 'conquer') > 0 && <button type="button" className="light" disabled={character.sta < conquerorCost(character)} onClick={() => suggest('霸王色')}>霸王色（{conquerorCost(character)} STA）</button>}
       <button type="button" className="light" onClick={() => suggest('防守')}>防守</button>
       {!!character.inventory['繃帶'] && <button type="button" className="light" onClick={() => suggest('使用繃帶')}>使用繃帶</button>}
+      {/* A logia foe that water or a dial makes solid: the thing has to be used, carrying it does nothing. */}
+      {soaks.map(({ label, weakness, command }) => {
+        const foe = standing.find(f => f.logia && f.weak?.includes(weakness) && !f.exposed)
+        return !!character.inventory[label] && foe && <button key={label} type="button" className="light soak" onClick={() => suggest('用' + label + '對' + foe.name)}>
+          {command}{foe.name}（{label} ×{character.inventory[label]}）</button>
+      })}
       {standing.length > 0 && <button type="button" className="light" onClick={() => suggest('和' + target + '交涉')}>交涉</button>}
       <button type="button" className="light" onClick={() => suggest('撤退')}>{combat.atSea ? '甩開對手' : '撤退'}</button>
     </div>}
