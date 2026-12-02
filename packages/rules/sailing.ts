@@ -1,5 +1,5 @@
 import { chapters } from '../world/chapters.ts'
-import { chapterNews, chapterSettled } from './chapters.ts'
+import { chapterSettled } from './chapters.ts'
 import { huntedAtSea, offerSeaEvent } from './sea-life.ts'
 import { addDeed, addLegend } from '../world/regard.ts'
 import { gateBlock } from '../world/gates.ts'

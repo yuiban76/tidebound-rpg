@@ -5,6 +5,7 @@
 import type { LocationId, NpcId, Weapon } from '../shared/protocol.ts'
 import type { TraderId } from './traders.ts'
 import type { Character, World } from './village.ts'
+import { tierBonus, tierLevel } from './forge.ts'
 
 export type Special = {
   label: string, price: number
@@ -21,6 +22,10 @@ export type Special = {
   lawful?: true
   text: string
 }
+
+/** A forged weapon a merchant sells: the plain weapon already at this tier. */
+const arm = (label: string, price: number, weapon: Exclude<Weapon, 'fist' | 'kick'>, tier: number, about: string): Special =>
+  ({ label, price, kind: 'weapon', weapon, tier, text: about + '：每一擊' + tierBonus(tier) + '（需等級 ' + tierLevel[tier] + '）' })
 
 export const specials = {
   meat: { label: '帶骨肉', price: 3_000, kind: 'food', sta: 20, hp: 5, text: '大塊的帶骨烤肉，隨時能吃：STA +20、HP 少量回復' },
@@ -39,36 +44,54 @@ export const specials = {
   snakeskin: { label: '蛇皮護甲', price: 1_500_000, kind: 'armor', def: 2, text: '九蛇島的蛇皮護甲，又輕又韌：防禦 +2' },
   marineArmor: { label: '海軍制式護甲', price: 1_200_000, kind: 'armor', def: 2, lawful: true, text: '海軍的制式護甲：防禦 +2；軍需商不賣給有懸賞金的人' },
   adamWood: { label: '亞當木', price: 2_000_000, kind: 'ship', text: '傳說中的寶樹木材：在船邊使用，船體一次修滿；三份可以打造亞當木大帆船' },
-  steelSword: { label: '精鋼武士刀', price: 200_000, kind: 'weapon', weapon: 'sword', tier: 1, text: '強化一階的武士刀（需等級 2）' },
-  steelSpear: { label: '精鋼長槍', price: 180_000, kind: 'weapon', weapon: 'spear', tier: 1, text: '強化一階的長槍（需等級 2）' },
-  steelMusket: { label: '精鋼火槍', price: 240_000, kind: 'weapon', weapon: 'musket', tier: 1, text: '強化一階的火槍（需等級 2）' },
-  fineSword: { label: '百鍊武士刀', price: 800_000, kind: 'weapon', weapon: 'sword', tier: 2, text: '強化二階的武士刀（需等級 5）' },
-  fineSpear: { label: '百鍊長槍', price: 750_000, kind: 'weapon', weapon: 'spear', tier: 2, text: '強化二階的長槍（需等級 5）' },
-  fineMusket: { label: '百鍊火槍', price: 900_000, kind: 'weapon', weapon: 'musket', tier: 2, text: '強化二階的火槍（需等級 5）' },
+  steelSword: arm('精鋼武士刀', 200_000, 'sword', 1, '鍛過一次的武士刀'),
+  steelSpear: arm('精鋼長槍', 180_000, 'spear', 1, '鍛過一次的長槍'),
+  steelMusket: arm('精鋼火槍', 240_000, 'musket', 1, '槍管加厚的火槍'),
+  fineSword: arm('百鍊武士刀', 800_000, 'sword', 2, '千錘百鍊的武士刀'),
+  fineSpear: arm('百鍊長槍', 750_000, 'spear', 2, '千錘百鍊的長槍'),
+  fineMusket: arm('百鍊火槍', 900_000, 'musket', 2, '準星校得很準的火槍'),
+  masterSword: arm('名匠武士刀', 3_000_000, 'sword', 3, '名匠打的刀'),
+  masterSpear: arm('名匠長槍', 2_800_000, 'spear', 3, '名匠打的十文字槍'),
+  masterMusket: arm('名匠火槍', 3_200_000, 'musket', 3, '名匠打的鐵砲'),
+  // The Grand Line and the New World: the world's sword grades, rarer and dearer the further the voyage goes.
+  wazaSword: arm('業物武士刀', 7_500_000, 'sword', 4, '列名「業物」的刀，劍士之間開始有人認得'),
+  wazaSpear: arm('業物長槍', 7_000_000, 'spear', 4, '業物等級的長槍'),
+  wazaMusket: arm('精工火槍', 8_000_000, 'musket', 4, '偉大航路槍匠的精工火槍'),
+  ryoSword: arm('良業物武士刀', 18_000_000, 'sword', 5, '全世界只有五十把的「良業物」'),
+  ryoSpear: arm('良業物長槍', 17_000_000, 'spear', 5, '良業物等級的長槍'),
+  ryoMusket: arm('特製火槍', 19_000_000, 'musket', 5, '為狙擊手量身打造的特製火槍'),
+  oSword: arm('大業物武士刀', 45_000_000, 'sword', 6, '二十一把最上大業物之下、五十把「大業物」之一'),
+  oSpear: arm('大業物長槍', 42_000_000, 'spear', 6, '大業物等級的長槍'),
+  oMusket: arm('傳世火槍', 48_000_000, 'musket', 6, '代代相傳的名槍'),
+  saijoSword: arm('最上大業物武士刀', 120_000_000, 'sword', 7, '和之國的刀匠傾盡一生打的刀，世上最高的等級'),
+  saijoSpear: arm('最上大業物長槍', 110_000_000, 'spear', 7, '和之國的最上大業物十文字槍'),
+  saijoMusket: arm('神匠火槍', 125_000_000, 'musket', 7, '和之國鐵砲匠的傳世之作'),
   // The New World.
   seaKingSteak: { label: '海王類肉排', price: 8_000, kind: 'food', sta: 36, hp: 12, text: '魚人島的名菜，一大塊就飽：STA +36、HP 回復' },
   totoCake: { label: '托特蘭蛋糕', price: 10_000, kind: 'food', sta: 40, hp: 15, text: '萬國的蛋糕，甜得發膩：STA +40、HP 回復' },
   minkHerb: { label: '毛皮族草藥', price: 60_000, kind: 'heal', hp: 40, text: '佐烏的草藥，連毒氣的傷也治得好，比櫻花藥更強' },
   colosseumArmor: { label: '鬥士鎧甲', price: 3_000_000, kind: 'armor', def: 3, text: '科羅西姆鬥士穿的鎧甲，重量剛好：防禦 +3' },
-  masterSword: { label: '名匠武士刀', price: 3_000_000, kind: 'weapon', weapon: 'sword', tier: 3, text: '和之國刀匠打的刀，強化三階的武士刀（需等級 8）' },
-  masterSpear: { label: '名匠長槍', price: 2_800_000, kind: 'weapon', weapon: 'spear', tier: 3, text: '和之國的十文字槍，強化三階的長槍（需等級 8）' },
-  masterMusket: { label: '名匠火槍', price: 3_200_000, kind: 'weapon', weapon: 'musket', tier: 3, text: '和之國的鐵砲，強化三階的火槍（需等級 8）' },
   laserGun: { label: '試作光束槍', price: 300_000, kind: 'combat', effect: 'burn', text: '蛋頭島的試作品，射出一道光束，造成一次大傷害' },
 } as const satisfies Record<string, Special>
 export type SpecialId = keyof typeof specials
 
 const steel: SpecialId[] = ['steelSword', 'steelSpear', 'steelMusket']
 const fine: SpecialId[] = ['fineSword', 'fineSpear', 'fineMusket']
+const master: SpecialId[] = ['masterSword', 'masterSpear', 'masterMusket']
+const waza: SpecialId[] = ['wazaSword', 'wazaSpear', 'wazaMusket']
+const ryo: SpecialId[] = ['ryoSword', 'ryoSpear', 'ryoMusket']
+const great: SpecialId[] = ['oSword', 'oSpear', 'oMusket']
+const supreme: SpecialId[] = ['saijoSword', 'saijoSpear', 'saijoMusket']
 /** Each merchant's specialties, on top of the standard wares every merchant carries. Later islands sell better arms. */
 export const traderSpecials: Record<TraderId, SpecialId[]> = {
   traderWind: ['meat'], traderShells: ['riceBall'], traderOrange: ['leather'], traderSyrup: ['starPowder'],
-  traderBaratie: ['bento'], traderCocoyasi: ['orange'], traderLogue: [...steel, 'leather'], traderTwin: ['smokeBomb'],
-  traderWhisky: steel, traderGarden: ['dinoMeat'], traderDrum: ['sakura'], traderAlabasta: ['cloak'],
-  traderJaya: ['smokeBomb', 'starPowder'], traderSkypiea: ['flameDial'], traderWater7: ['adamWood', 'iron', ...fine],
-  traderEnies: ['iron'], traderThriller: ['salt'], traderSabaody: [...fine, 'smokeBomb'], traderAmazon: ['snakeskin'],
-  traderImpel: ['smokeBomb', 'sakura'], traderMarineford: ['marineArmor', ...fine],
-  traderFishman: ['seaKingSteak', 'sakura'], traderPunk: ['smokeBomb', 'sakura'], traderDressrosa: ['colosseumArmor', ...fine],
-  traderZou: ['minkHerb'], traderCake: ['totoCake'], traderWano: ['masterSword', 'masterSpear', 'masterMusket'], traderEgghead: ['laserGun', 'minkHerb'],
+  traderBaratie: ['bento'], traderCocoyasi: ['orange'], traderLogue: [...steel, ...fine, 'leather'], traderTwin: ['smokeBomb'],
+  traderWhisky: [...fine, ...master], traderGarden: ['dinoMeat'], traderDrum: ['sakura'], traderAlabasta: ['cloak'],
+  traderJaya: ['smokeBomb', 'starPowder'], traderSkypiea: ['flameDial'], traderWater7: ['adamWood', 'iron', ...master],
+  traderEnies: ['iron'], traderThriller: ['salt'], traderSabaody: [...waza, 'smokeBomb'], traderAmazon: ['snakeskin'],
+  traderImpel: ['smokeBomb', 'sakura'], traderMarineford: ['marineArmor', ...waza],
+  traderFishman: ['seaKingSteak', 'sakura', ...ryo], traderPunk: ['smokeBomb', 'sakura'], traderDressrosa: ['colosseumArmor', ...ryo, ...great],
+  traderZou: ['minkHerb'], traderCake: ['totoCake'], traderWano: [...great, ...supreme], traderEgghead: ['laserGun', 'minkHerb'],
 }
 
 /** Underground brokers buy bounty slips for a share of the bounty: less in the orderly East Blue, more further out. */

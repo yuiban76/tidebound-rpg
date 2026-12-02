@@ -1,6 +1,8 @@
 import { npcs } from '../../packages/shared/protocol.ts'
 import { brokers, marineOffices, priceFor, slipValue, slipsOf, specials, traderSpecials } from '../../packages/world/market.ts'
 import { beli } from '../../packages/world/scale.ts'
+import { forgedLabel, tierBonus } from '../../packages/world/forge.ts'
+import { weaponNames } from '../../packages/world/village.ts'
 import { islandAt } from '../../packages/world/sea.ts'
 import { isTrader, traderWares } from '../../packages/world/traders.ts'
 import { goods, npcsAt, shops } from '../../packages/world/village.ts'
@@ -24,9 +26,9 @@ export function MarketPanel({ world, player, suggest }: PanelProps) {
   const stocked = (Object.keys(goods) as Good[]).filter(id => goods[id].shop === character.place)
   /** Lots offered beside the single price: 5 and 10, or all that is left when the shop has fewer. */
   const lots = (left?: number) => left === undefined ? [5, 10] : left > 1 ? [...[5, 10].filter(n => n < left), left] : []
-  const ware = (label: string, cost: number, note?: string, left?: number, bulk = false) => <Row key={label} title={label} note={note}>
-    <button type="button" className="light price" data-poor={character.money < cost || undefined} disabled={left === 0}
-      aria-label={'買' + label + '，' + beli(cost)} onClick={() => suggest('買' + label)}>{left === 0 ? '賣完了' : beli(cost)}</button>
+  const ware = (label: string, cost: number, note?: string, left?: number, bulk = false, useless = false) => <Row key={label} title={label} note={note}>
+    <button type="button" className="light price" data-poor={character.money < cost || undefined} disabled={left === 0 || useless}
+      aria-label={'買' + label + '，' + beli(cost)} onClick={() => suggest('買' + label)}>{left === 0 ? '賣完了' : useless ? '用不到' : beli(cost)}</button>
     {bulk && lots(left).length > 0 && <span className="lots">{lots(left).map(n => <button key={n} type="button" className="light slim lot"
       data-poor={character.money < cost * n || undefined} title={'共 ' + beli(cost * n)} aria-label={'買 ' + n + ' 個' + label + '，共 ' + beli(cost * n)}
       onClick={() => suggest('買' + n + '個' + label)}>{n === left ? '全買 ×' + n : '×' + n}</button>)}</span>}</Row>
@@ -43,7 +45,15 @@ export function MarketPanel({ world, player, suggest }: PanelProps) {
     </Fold>}
     {trader && <Fold id="trader" title={npcs[trader] + '的貨'} meta={traderWares.length + traderSpecials[trader].length + ' 項商品'}>
       <h4>這裡的特產</h4>
-      <Rows>{traderSpecials[trader].map(id => ware(specials[id].label, price(specials[id].price), specials[id].text, undefined, specials[id].kind !== 'weapon' && specials[id].kind !== 'armor'))}</Rows>
+      <Rows>{traderSpecials[trader].map(id => {
+        const item = specials[id]
+        // A forged weapon is compared with the one of that kind already forged: tiers stay with the kind of weapon.
+        const owned = item.kind === 'weapon' ? character.gear?.[item.weapon!] ?? 0 : 0
+        const useless = item.kind === 'weapon' && owned >= item.tier!
+        const note = item.kind !== 'weapon' ? item.text : useless ? '你的已經是「' + forgedLabel(item.weapon!, owned, weaponNames[item.weapon!]) + '」（' + tierBonus(owned) + '），這把沒有比較好'
+          : item.text + (owned ? '；你現在的「' + forgedLabel(item.weapon!, owned, weaponNames[item.weapon!]) + '」是' + tierBonus(owned) : '')
+        return ware(item.label, price(item.price), note, undefined, item.kind !== 'weapon' && item.kind !== 'armor', useless)
+      })}</Rows>
       <h4>常備貨</h4>
       <Rows>{traderWares.map(id => ware(goods[id].label, price(goods[id].price), undefined, undefined, consumable.has(id)))}</Rows>
       <p className="hint">補給品可以一次買很多，例如輸入「買 20 發火槍彈藥」。行商用半價收購，例如輸入「賣掉普通長槍」。</p>

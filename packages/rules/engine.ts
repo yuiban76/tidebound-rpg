@@ -5,9 +5,9 @@ import { addDeed, greetings, hearWords } from '../world/regard.ts'
 import { attributeLabels, locations, npcs, hakiSkills } from '../shared/protocol.ts'
 import type { CharacterInput, Intent, NpcId, Skill, HakiSkill, TalkTone } from '../shared/protocol.ts'
 import { asksAboutBoatCrew, asksAboutShipPurchase, dialogueQuestion, directions, routeBetween } from '../world/explore.ts'
-import { forges, maxTier, tierCost, tierDamage, tierHit, tierLevel, tierOf, weaponLabel } from '../world/forge.ts'
+import { forgeNames, forges, forgedLabel, madeBeyond, maxTier, tierBonus, tierCost, tierLevel, tierOf, weaponLabel } from '../world/forge.ts'
 import { beli, scale, staScale } from '../world/scale.ts'
-import { boatCrewReplies, goods, itemFor, meals, npcFacts, npcPlace, npcRole, npcsAt, party, shops, walkMinutes, weaponNames } from '../world/village.ts'
+import { boatCrewReplies, itemFor, meals, npcFacts, npcPlace, npcRole, npcsAt, party, walkMinutes, weaponNames } from '../world/village.ts'
 import { islandAt, islands, shipPurchaseInfo } from '../world/sea.ts'
 import { partLevel, shipName } from '../world/ships.ts'
 import { resolveShip } from './ship.ts'
@@ -28,7 +28,6 @@ import { cookAt, crafted, doctorAt, dressingOf, skillCap, wildPlaces } from '../
 import { bestFx, forestVersion, fxOf, pct, rankOf, rangedWeapons, talentsPerLevel } from '../world/talents.ts'
 import { levelCaps } from '../world/growth.ts'
 import { challengeGate, hunt } from './gates.ts'
-import { levelDamage, levelDefense, levelHit } from '../world/growth.ts'
 
 export type Attribute = keyof Character['stats']
 
@@ -304,18 +303,22 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
     case 'sell': return sellWare(world, actor, intent.item, intent.count)
     case 'bounty': return cashSlips(world, actor)
     case 'upgrade': {
-      if (!forges[c.place]) return reject('這裡沒有鐵匠。風車村鐵匠鋪、哥亞城下町武器鋪和羅格鎮的一本松武器店可以強化武器。')
+      const forge = forges[c.place]
+      if (!forge) return reject('這裡沒有鐵匠。' + forgeNames.join('、') + '可以強化武器。')
       const tier = tierOf(c)
       const next = tier + 1
       const name = weaponLabel(c, weaponNames[c.weapon])
-      if (next > maxTier) return reject(name + '已經強化到這些鐵匠做得出的極限。')
-      if (c.level < tierLevel[next]) return reject('強化到' + next + '階需要等級 ' + tierLevel[next] + '，你目前是 ' + c.level + '。')
+      const nextName = forgedLabel(c.weapon, next, weaponNames[c.weapon])
+      if (next > maxTier) return reject(name + '已經是世上最好的那一級了。')
+      if (next > forge.top) return reject(name + '已經強化到' + forge.name + '做得出的極限。更好的「' + nextName + '」' + madeBeyond(forge.top) + '。')
+      if (c.level < tierLevel[next]) return reject('強化成「' + nextName + '」需要等級 ' + tierLevel[next] + '，你目前是 ' + c.level + '。')
       const cost = crafted(tierCost[next], c)
-      if (c.money < cost) return reject('強化到' + next + '階需要 ' + beli(cost) + '。')
+      if (c.money < cost) return reject('強化成「' + nextName + '」需要 ' + beli(cost) + '，你只有 ' + beli(c.money) + '。')
       c.money -= cost
       ;(c.gear ??= {})[c.weapon] = next
-      return { text: '鐵匠花了兩個小時重新鍛打，支出 ' + beli(cost) + (cost < tierCost[next] ? '（你懂工藝，幫忙省了 ' + beli(tierCost[next] - cost) + '）' : '') + '。你的武器變成「' + weaponLabel(c, weaponNames[c.weapon]) + '」，命中 +' + tierHit(next) + '、傷害 +' + tierDamage(next) * scale + '。' +
-        (next < maxTier ? '下一階需要等級 ' + tierLevel[next + 1] + '、' + beli(crafted(tierCost[next + 1], c)) + '。' : ''), minutes: 120 }
+      const after = next < Math.min(maxTier, forge.top) ? '下一階「' + forgedLabel(c.weapon, next + 1, weaponNames[c.weapon]) + '」需要等級 ' + tierLevel[next + 1] + '、' + beli(crafted(tierCost[next + 1], c)) + '。' : ''
+      return { text: forge.name + '的爐火燒了兩個小時，鐵鎚一下一下落下，' + name + '脫胎換骨，成了「' + weaponLabel(c, weaponNames[c.weapon]) + '」！支出 ' + beli(cost) +
+        (cost < tierCost[next] ? '（你懂工藝，幫忙省了 ' + beli(tierCost[next] - cost) + '）' : '') + '。現在每一擊' + tierBonus(next) + '（原本' + (tier ? tierBonus(tier) : '沒有加成') + '）。' + after, minutes: 120 }
     }
     case 'use': {
       const supply = intent.item !== '傷藥' ? useSupply(world, c, intent.item) : undefined
@@ -323,7 +326,7 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
       if (intent.item !== '傷藥') return reject('「' + intent.item + '」不是能直接使用的東西。傷藥、食物和櫻花藥可以吃喝，繃帶請用「使用繃帶給某人」。')
       if (!c.inventory['傷藥']) return reject('你的背包裡沒有傷藥。風車村鐵匠鋪有賣。')
       if (c.hp >= maxHP(c) && c.sta >= maxSTA(c)) return reject('你現在沒有需要恢復的地方。')
-      c.inventory['傷藥']--
+      if (!--c.inventory['傷藥']) delete c.inventory['傷藥']
       c.hp = Math.min(maxHP(c), c.hp + Math.round((8 + c.level) * pct(fxOf(c, 'potionPct'))) * scale)
       c.sta = Math.min(maxSTA(c), c.sta + 5 * staScale)
       return { text: '你喝下傷藥，目前 HP ' + c.hp + '、STA ' + c.sta + '。', minutes: 2 }

@@ -3,7 +3,8 @@ import type { Fighter, Strike } from '../../packages/world/strikes.ts'
 import { Die, diceHold, diceTumble, toneOf, verdict } from './dice.tsx'
 import effects, { glow, rnd, sparks, star } from './fx.ts'
 import type { Fx, G } from './fx.ts'
-import { afterimage, aura, crossCut, hakiBolts, impact, shatter, soundWord, spotlight, variantOf } from './flair.ts'
+import { afterimage, aura, crossCut, forgedImpact, gleam, hakiBolts, impact, shatter, soundWord, spotlight, variantOf } from './flair.ts'
+import { tierColours } from '../../packages/world/forge.ts'
 import type { Variant } from './flair.ts'
 import './fight-tray.css'
 
@@ -150,6 +151,10 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
   if (!landed && !beat.chained && (power >= 1.35 || v.haki)) aura(c, self, t < beat.wind ? wind : 1 - travel, fx.hue, power, span, seed, time)
   if (v.haki && (!landed || frozen)) hakiBolts(c, landed ? b : self, 130 * span, landed ? 1 : wind, seed, time)
   if (!fx.ranged && (travel > 0 || landed)) afterimage(c, a, self, fx.hue, span, landed ? frozen ? .8 : (1 - q) * .8 : travel)
+  // A forged weapon shines as the blow gathers, in the colour of its grade.
+  const forged = strike.forged
+  const shine = forged ? tierColours[Math.min(forged.tier, tierColours.length - 1)] : ''
+  if (forged && !landed && !beat.chained) gleam(c, self, t < beat.wind ? wind : 1, forged.tier, shine, span, time)
 
   // Effects are drawn left to right around `origin`, then turned to point from one name to the other.
   const g: G = {
@@ -187,6 +192,7 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
     // Time after the hit, crawling while the blow hangs and running once it is let go.
     const k = flash < beat.stop ? flash / beat.stop * .12 : .12 + .88 * q
     impact(c, b, k, v, fx.hue, power, span, seed, unit, time)
+    if (forged) forgedImpact(c, b, k, forged.tier, shine, span, seed)
     if (strike.crit) crossCut(c, b, k, span)
     if (strike.ko) shatter(c, b, k, span, seed)
   }
@@ -218,6 +224,9 @@ export function paint(c: CanvasRenderingContext2D, beats: Beat[], time: number, 
       lettering(c, strike.move, tray.x + tray.w * (t < beat.wind ? foe ? .36 : .64 : .5), t < beat.wind ? middle : tray.y + (small ? 30 : 36), (small ? 34 : 52) * (2.1 - 1.1 * ease(slam)) * (t < beat.wind ? 1 : .7), '#ffffff', '#14181c', -.06, slam * (1 - out), tray.w * (t < beat.wind ? .56 : .9))
     } else lettering(c, strike.move, inside(a.x, 60), a.y - (small ? 30 : 38) - 12 * ease(slam), (small ? 19 : 27) * (2.1 - 1.1 * ease(slam)), fx.hue[0], '#14181c', foe ? .05 : -.05, slam * (1 - out), tray.w * .46)
   }
+  // The weapon's name under the attacker while the blow gathers.
+  if (forged && !beat.chained && !landed) lettering(c, forged.label, inside(self.x, 60), self.y + (small ? 26 : 34), small ? 14 : 18, shine, '#14181c', 0,
+    clamp01(t / 120) * (t < beat.wind ? 1 : 1 - travel), tray.w * .4)
   if (landed) {
     const pop = clamp01((t - hitAt) / 130)
     const rise = clamp01((t - hitAt - beat.stop) / beat.after)

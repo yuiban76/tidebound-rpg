@@ -408,3 +408,68 @@ export function soundWord(c: CanvasRenderingContext2D, text: string, at: Point, 
   c.strokeText(text, 0, 0)
   c.restore()
 }
+
+/**
+ * A forged weapon catching the light while the blow gathers: a shine sweeps across it and ends in a glint. Finer tiers
+ * (業物 and up) draw sparkles circling the wielder, and the finest a halo of their colour.
+ */
+export function gleam(c: CanvasRenderingContext2D, at: Point, p: number, tier: number, colour: string, size: number, now: number) {
+  const r = size * (34 + 4 * tier)
+  const k = ease(clamp01(p * 1.4))
+  if (tier >= 6) lighter(c, .5 * k, () => {
+    const halo = c.createRadialGradient(at.x, at.y, r * .2, at.x, at.y, r * 1.6)
+    halo.addColorStop(0, colour)
+    halo.addColorStop(1, 'transparent')
+    c.fillStyle = halo
+    c.fillRect(at.x - r * 1.6, at.y - r * 1.6, r * 3.2, r * 3.2)
+  })
+  lighter(c, k, () => {
+    // The shine: a thin bright bar crossing a diagonal edge.
+    const t = clamp01(p * 1.3)
+    const [x0, y0, x1, y1] = [at.x - r, at.y + r * .55, at.x + r, at.y - r * .55]
+    const [sx, sy] = [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]
+    c.strokeStyle = colour
+    c.lineCap = 'round'
+    c.lineWidth = 2.2 * size
+    c.globalAlpha = k * .55
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(sx, sy); c.stroke()
+    c.globalAlpha = k
+    c.lineWidth = 5 * size
+    c.beginPath(); c.moveTo(sx - (x1 - x0) * .08, sy - (y1 - y0) * .08); c.lineTo(sx, sy); c.stroke()
+    // The glint at the tip.
+    const g = size * (10 + 3 * tier) * Math.sin(Math.min(1, t * 1.2) * Math.PI / 2)
+    c.fillStyle = '#ffffff'
+    c.beginPath()
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + now / 400; const d = i % 2 ? g * .16 : g; c.lineTo(sx + Math.cos(a) * d, sy + Math.sin(a) * d) }
+    c.fill()
+    // Sparkles circling the wielder.
+    if (tier >= 4) for (let i = 0; i < tier * 2; i++) {
+      const a = i / (tier * 2) * TAU + now / 700
+      const d = r * (1.05 + .12 * Math.sin(now / 200 + i))
+      c.fillStyle = i % 2 ? colour : '#ffffff'
+      c.globalAlpha = k * (.6 + .4 * Math.sin(now / 120 + i * 1.7))
+      c.beginPath(); c.arc(at.x + Math.cos(a) * d, at.y + Math.sin(a) * d * .6, size * (1.6 + tier * .25), 0, TAU); c.fill()
+    }
+  })
+}
+
+/** Where a forged blow lands: a ring in the weapon's colour and fine cuts of light, more of both the better the weapon. */
+export function forgedImpact(c: CanvasRenderingContext2D, at: Point, k: number, tier: number, colour: string, size: number, seed: number) {
+  const r = size * (60 + 12 * tier)
+  const s = ease(clamp01(k * 2.2))
+  lighter(c, (1 - k) * .95, () => {
+    c.strokeStyle = colour
+    c.lineWidth = size * (2 + tier * .6) * (1 - s * .7)
+    c.beginPath(); c.arc(at.x, at.y, r * (.25 + s), 0, TAU); c.stroke()
+    // Fine cuts of light through the target.
+    for (let i = 0; i < 2 + tier; i++) {
+      const a = rnd(seed, i + 800) * Math.PI
+      const len = r * (.6 + rnd(seed, i + 820) * .7) * clamp01(k * 7)
+      const off = (rnd(seed, i + 840) - .5) * r * .5
+      const [nx, ny] = [-Math.sin(a) * off, Math.cos(a) * off]
+      c.lineWidth = size * (1 + rnd(seed, i + 860) * 1.6)
+      c.strokeStyle = i % 2 ? '#ffffff' : colour
+      c.beginPath(); c.moveTo(at.x + nx - Math.cos(a) * len, at.y + ny - Math.sin(a) * len); c.lineTo(at.x + nx + Math.cos(a) * len, at.y + ny + Math.sin(a) * len); c.stroke()
+    }
+  })
+}

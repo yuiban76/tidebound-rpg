@@ -1,6 +1,7 @@
 import { armorOf, slipValue, specialByLabel, specials } from '../../packages/world/market.ts'
 import type { Special } from '../../packages/world/market.ts'
-import { forges, weaponLabel } from '../../packages/world/forge.ts'
+import { forgedLabel, forges, madeBeyond, maxTier, tierBonus, tierCost, tierLevel, tierOf, weaponLabel } from '../../packages/world/forge.ts'
+import { beli } from '../../packages/world/scale.ts'
 import { masteryOf, party, weaponItems, weaponNames } from '../../packages/world/village.ts'
 import { RecoveryPanel } from './recovery.tsx'
 import { Card, meIn, Pill } from './side.tsx'
@@ -16,6 +17,7 @@ const plainGroups: Record<string, (typeof groups)[number]> = {
 }
 const special = (item: string): Special | undefined => { const id = specialByLabel(item); return id && specials[id] }
 const groupOf = (item: string) => plainGroups[item] ?? (special(item) ? specialGroups[special(item)!.kind] : '其他')
+const kindOfItem = Object.fromEntries(Object.entries(weaponItems).map(([kind, item]) => [item, kind as keyof typeof weaponItems]))
 /** What a click on the item does, when it can be used right away. */
 function use(item: string): [string, string] | undefined {
   const kind = special(item)?.kind
@@ -28,11 +30,20 @@ export function BagPanel({ world, player, suggest }: PanelProps) {
   const armor = armorOf(c)
   const items = Object.entries(c.inventory).filter(([, count]) => count > 0)
   const busy = !!world.combat?.participants.includes(player)
+  const tier = tierOf(c)
+  const forge = forges[c.place]
+  const next = tier + 1
+  /** What the smith here can do next, or why not. */
+  const nextName = forgedLabel(c.weapon, next, weaponNames[c.weapon])
+  const smith = !forge ? undefined : next > maxTier ? '已經是世上最好的那一級了。'
+    : next > forge.top ? forge.name + '做不出更好的了。「' + nextName + '」' + madeBeyond(forge.top) + '。'
+    : '下一階「' + nextName + '」：' + tierBonus(next) + '，需等級 ' + tierLevel[next] + '、' + beli(tierCost[next]) + '。'
   return <>
     <RecoveryPanel world={world} player={player} suggest={suggest}/>
     <Card title="裝備">
       <div className="slots">
         <div className="slot"><small>目前武器：</small><strong>{weaponLabel(c, weaponNames[c.weapon])}</strong>
+          {tier > 0 && <Pill tone="gold">強化 {tier} 階：{tierBonus(tier)}</Pill>}
           {mastery && <Pill tone="on">擅長：命中 +{mastery.hit}、傷害 +{mastery.damage}</Pill>}</div>
         <div className="slot"><small>防具：</small><strong>{armor?.label ?? '沒有'}</strong>
           {armor && <Pill tone="on">防禦 +{armor.def}{armor.agi ? '、敏捷 −' + -armor.agi : ''}</Pill>}</div>
@@ -42,8 +53,9 @@ export function BagPanel({ world, player, suggest }: PanelProps) {
           .map(id => <button key={id} type="button" className="light" onClick={() => suggest('改用' + weaponItems[id])}>改用{weaponItems[id]}</button>)}
         {c.fighting === 'kick' && c.weapon !== 'kick' && <button type="button" className="light" onClick={() => suggest('改用腿技')}>改用腿技</button>}
         {c.weapon !== 'fist' && <button type="button" className="light" onClick={() => suggest('收起武器')}>改為徒手</button>}
-        {forges[c.place] && <button type="button" className="light" onClick={() => suggest('強化武器')}>強化武器</button>}
+        {forge && next <= Math.min(maxTier, forge.top) && <button type="button" className="light" onClick={() => suggest('強化武器')}>強化武器</button>}
       </div>
+      {smith && <p className="hint">{smith}</p>}
     </Card>
     <Card title="物品" meta={items.reduce((sum, [, count]) => sum + count, 0) + ' 件'}>
       {groups.map(group => {
@@ -52,8 +64,11 @@ export function BagPanel({ world, player, suggest }: PanelProps) {
           <h4>{group}</h4>
           <ul className="items">{inside.map(([item, count]) => {
             const action = use(item)
-            return <li key={item} data-wide={slipValue(item) > 0 || undefined} title={special(item)?.text}>
-              <span><strong>{item}</strong> <b>× {count}</b></span>
+            // A weapon is listed by what it has been forged into: 「名匠武士刀」, not the plain 「普通武士刀」 it started as.
+            const kind = kindOfItem[item]
+            const shown = kind ? forgedLabel(kind, c.gear?.[kind] ?? 0, item) : item
+            return <li key={item} data-wide={slipValue(item) > 0 || undefined} title={special(item)?.text ?? (shown !== item ? tierBonus(c.gear?.[kind!] ?? 0) : undefined)}>
+              <span><strong>{shown}</strong> <b>× {count}</b></span>
               {action && <button type="button" className="link" disabled={busy} onClick={() => suggest(action[1])}>{action[0]}</button>}
             </li>
           })}</ul>

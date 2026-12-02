@@ -8,7 +8,7 @@ import { gateFoes } from '../packages/rules/gates.ts'
 import { npcFoe, npcLevel } from '../packages/world/foes.ts'
 import type { Foe } from '../packages/world/foes.ts'
 import { gateCrews } from '../packages/world/gates.ts'
-import { levelDamage, levelHit } from '../packages/world/growth.ts'
+import { gearFor, levelDamage, levelHit } from '../packages/world/growth.ts'
 import { skillCap } from '../packages/world/skills.ts'
 import { newWorld } from '../packages/world/village.ts'
 import { toughenForCrew } from '../packages/rules/combat.ts'
@@ -36,7 +36,7 @@ function party(count: number, level: number, strawHat = false) {
     const c = { ...makeCharacter({ ...character('甲乙丙丁'[i]), fighting: 'sword', profession: 'fighter' }), level, cap: 100, place: 'hill' as const }
     c.skillRanks['劍術'] = skillCap(level)
     c.skillRanks['閃避'] = Math.min(skillCap(level), Math.floor(level / 4))
-    c.gear = { sword: level < 6 ? 0 : level < 12 ? 1 : level < 20 ? 2 : 3 }
+    c.gear = { sword: gearFor(level) }
     c.inventory['海樓石十手'] = 1
     c.hp = maxHP(c)
     c.sta = maxSTA(c)

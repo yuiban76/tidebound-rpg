@@ -1,5 +1,5 @@
 // Orders about the ship herself: her name, a new hull, better parts, and what lies in her hold (data in world/ships.ts).
-import { locations, npcs, shipParts } from '../shared/protocol.ts'
+import { locations, shipParts } from '../shared/protocol.ts'
 import type { Intent } from '../shared/protocol.ts'
 import { beli } from '../world/scale.ts'
 import { islandAt, islands, shipPurchaseInfo } from '../world/sea.ts'

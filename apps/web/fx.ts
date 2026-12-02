@@ -447,7 +447,7 @@ const fx: Record<Effect, Fx> = {
     travel: (g, p) => { const [x, y] = along(g, p); fistShape(g.c, x, y, 30 + 12 * p, '#9a6a42'); trail(g, x - 20, y, 150, 70, '#ffffff', .8, 8) },
     burst: (g, q) => { claws(g, q, '#ffffff', '#e0a060', 3, 90); ring(g.c, g.tx, g.ty, 170 * ease(q), 12 * fade(q), '#ffffff', fade(q)) } },
   phoenix: { heavy: .6, flood: '#8fe0ff', hue: ['#fff6b0', '#4fc4ff', '#1f5fd0'],
-    charge: (g, p) => wings(g, g.sx, g.sy, 120 * p, p), travel: (g, p) => { wings(g, g.ax - 30, g.ay, 130, 1); for (let i = 0; i < 6; i++) flame(g, g.ax - 30 - i * 24, g.ay + (rnd(g.seed, i) - .5) * 60, 24, ['#fff6b0', '#4fc4ff', '#1f5fd0'], .8) },
+    charge: (g, p) => wings(g, g.sx, g.sy, 120 * p, p), travel: g => { wings(g, g.ax - 30, g.ay, 130, 1); for (let i = 0; i < 6; i++) flame(g, g.ax - 30 - i * 24, g.ay + (rnd(g.seed, i) - .5) * 60, 24, ['#fff6b0', '#4fc4ff', '#1f5fd0'], .8) },
     burst: (g, q) => { blast(g, q, g.tx, g.ty, 80, ['#fff6b0', '#4fc4ff', '#1f5fd0']); claws(g, q, '#fff6b0', '#4fc4ff', 3, 110); petals(g, q, g.tx, g.ty, ['#4fc4ff', '#fff6b0'], 20, 190) } },
   dino: { heavy: 1, hue: ['#ffffff', '#b9d08a', '#4a6a2f'],
     travel: (g, p) => { jaws(g, lerp(g.ax, g.tx, p), g.ty, 96, 1 - p * .2, '#6a8a4a', '#fffdf2'); puffs(g, p, g.ax - 30, g.ground, '#b9a98a', 8, 80, 16) },

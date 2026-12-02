@@ -24,16 +24,17 @@ import { raceDefense, raceHit, stat, traitOf } from '../world/races.ts'
 import { dressingOf } from '../world/skills.ts'
 import { armorOf, crewTreasure, slipName, specialByLabel, specials } from '../world/market.ts'
 import type { SpecialId } from '../world/market.ts'
-import { masteryOf, npcFacts, npcPlace, npcsAt, party, paths } from '../world/village.ts'
+import { masteryOf, npcFacts, npcPlace, npcsAt, party, paths, weaponNames } from '../world/village.ts'
 import type { Character, Combat, CombatChoice, Member, World } from '../world/village.ts'
 import { bossDefeats } from '../world/canon.ts'
-import { fruitDamage, fruits, isLogia } from '../world/fruits.ts'
+import { fruitDamage, isLogia } from '../world/fruits.ts'
 import { offerFruit } from './fruits.ts'
 import { applyEffect } from '../world/timeline.ts'
 import { scale } from '../world/scale.ts'
-import { tierDamage, tierHit, tierOf } from '../world/forge.ts'
+import { tierHit, tierOf, tierPct, weaponLabel } from '../world/forge.ts'
 import { attackCheck, bandageHeal, defense, grantXp, levelDamage, levelDefense, levelHit, maxHP } from './engine.ts'
 import { hakiRank } from './timeskip.ts'
+import { gearFor } from '../world/growth.ts'
 import { bestFx, fxOf, pct, rankOf } from '../world/talents.ts'
 import type { Result, Roll } from './engine.ts'
 import { finishVoyage } from './sailing.ts'
@@ -422,9 +423,9 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
       if (twice) { mine.allOut = 1; hit.damage *= 2 }
       foe.hp = Math.max(0, foe.hp - hit.damage)
       lines.push(fighter.name + '對' + foe.name + '使出' + move + '，D20 ' + hit.natural + '，合計 ' + hit.total + '／' + defOf(foe) +
-        (hit.hit ? '，傷害 ' + hit.damage + '（武器骰 ' + hit.dice.join('+') + '，數值×' + scale + '）。' + foe.name + ' HP ' + foe.hp + '／' + foe.maxHp + '。' : '，未命中。'))
+        (hit.hit ? '，傷害 ' + hit.damage + '（武器骰 ' + hit.dice.join('+') + forgedPart(fighter) + '，數值×' + scale + '）。' + foe.name + ' HP ' + foe.hp + '／' + foe.maxHp + '。' : '，未命中。'))
       if (twice) lines.push(fighter.name + '捨身一擊！傷害加倍，但這場之後防禦 −2。')
-      afterBlow(world, combat, member, foe, hit, roll, lines, lastHit, fruit.art)
+      afterBlow(combat, member, foe, hit, roll, lines, lastHit, fruit.art)
     }
   }
   allyStrikes(world, combat, roll, lines)
@@ -580,8 +581,8 @@ function crewFighter(world: World, npc: NpcId, against: number) {
   if (!base) return undefined
   const level = npc === 'luffy' ? Math.max(against, partyLevel(world)) : Math.round((against + partyLevel(world)) / 2)
   return {
-    ...base, skill: base.skill + levelHit(level) + Math.round(skillCap(level) * crewSkill), bonus: base.bonus + levelDamage(level),
-    def: base.def + levelDefense(level), hp: (base.hp + 4 * (level - 1)) * scale,
+    ...base, skill: base.skill + levelHit(level) + Math.round(skillCap(level) * crewSkill) + Math.floor(tierHit(gearFor(level)) / 2), bonus: base.bonus + levelDamage(level),
+    def: base.def + levelDefense(level), hp: (base.hp + 4 * (level - 1)) * scale, forge: gearFor(level),
   }
 }
 /** How strong the other side is, for the Straw Hats facing it: its strongest standing fighter. */
@@ -657,7 +658,7 @@ function crewStrikes(world: World, combat: Combat, roll: Roll, lines: string[]) 
       continue
     }
     const hit = attackCheck(roll, { attr: fight.attr, skill: fight.skill + bestFx(leaders, 'allyHit'), def: defOf(foe), die: fight.die, bonus: fight.bonus + bestFx(leaders, 'allyDmg'),
-      armor: foe.armor, scaleBy: pct(bestFx(leaders, 'allyDmgPct')) })
+      armor: foe.armor, scaleBy: pct(bestFx(leaders, 'allyDmgPct') + tierPct(fight.forge)) })
     foe.hp = Math.max(0, foe.hp - hit.damage)
     lines.push('【草帽一夥】' + npcs[npc] + '使出' + fight.move + '攻擊' + foe.name + '，D20 ' + hit.natural + '，合計 ' + hit.total + '／' + defOf(foe) +
       (hit.hit ? '，傷害 ' + hit.damage + '。' + foe.name + ' HP ' + foe.hp + '／' + foe.maxHp + '。' : '，未命中。'))
@@ -681,7 +682,7 @@ function allyStrikes(world: World, combat: Combat, roll: Roll, lines: string[]) 
     // Their captain's talents (船長的器量, 信賴) lift them; the best of the party members on the spot counts.
     const leaders = party(world).map(m => m.character!).filter(x => x.place === combat.place && x.hp > 0)
     const hit = attackCheck(roll, { attr: fight.attr, skill: fight.skill + bestFx(leaders, 'allyHit'), def: defOf(foe), die: fight.die, bonus: fight.bonus + bestFx(leaders, 'allyDmg'),
-      armor: foe.armor, scaleBy: pct(bestFx(leaders, 'allyDmgPct')) })
+      armor: foe.armor, scaleBy: pct(bestFx(leaders, 'allyDmgPct') + tierPct(fight.forge)) })
     foe.hp = Math.max(0, foe.hp - hit.damage)
     lines.push(npcs[npc] + '使出' + fight.move + '攻擊' + foe.name + '，D20 ' + hit.natural + '，合計 ' + hit.total + '／' + defOf(foe) +
       (hit.hit ? '，傷害 ' + hit.damage + '。' + foe.name + ' HP ' + foe.hp + '／' + foe.maxHp + '。' : '，未命中。'))
@@ -845,10 +846,13 @@ function useBattleItem(combat: Combat, member: Member, id: SpecialId, target: st
   return { text: c.name + '按下火焰貝，一道火柱噴向' + foe.name + '，傷害 ' + damage + '。' + foe.name + ' HP ' + foe.hp + '／' + foe.maxHp + '。' + (foe.hp ? '' : foe.name + '倒下了。') }
 }
 
+/** What a forged weapon put into a blow, for the round's text: 「，名匠武士刀 +30%」. Nothing for a plain one. */
+const forgedPart = (c: Character) => tierOf(c) ? '，' + weaponLabel(c, weaponNames[c.weapon]) + ' +' + tierPct(tierOf(c)) + '%' : ''
+
 /** To-hit every blow of this character shares: level, forged weapon, race, attack method. */
 const baseHit = (c: Character, combat: Combat) => levelHit(c.level) + tierHit(tierOf(c)) + raceHit(c, !!combat.sea) + (masteryOf(c)?.hit ?? 0)
 /** Damage every blow of this character shares: level, forge, fruit, race, attack method, armament haki. */
-const baseDamage = (c: Character) => levelDamage(c.level) + tierDamage(tierOf(c)) + fruitDamage(c.fruit, c.level) + (traitOf(c).damage ?? 0) +
+const baseDamage = (c: Character) => levelDamage(c.level) + fruitDamage(c.fruit, c.level) + (traitOf(c).damage ?? 0) +
   (masteryOf(c)?.damage ?? 0) + hakiRank(c, '武裝色')
 
 /** What the fighter's talents add to this blow at this moment of the fight. */
@@ -868,12 +872,13 @@ function talentBlow(world: World, combat: Combat, c: Character, foe: Foe, style:
     pierce: fxOf(c, 'pierce', w),
     crit: fxOf(c, 'crit', w) + (fruitArt ? fxOf(c, 'fruitCrit') : 0),
     critDice: fxOf(c, 'critDice', w),
-    scaleBy: pct(fxOf(c, 'dmgPct', w) + (fruitArt ? fxOf(c, 'fruitDmgPct') : 0)),
+    // The forged weapon's share comes with the talents' percentages.
+    scaleBy: pct(tierPct(tierOf(c)) + fxOf(c, 'dmgPct', w) + (fruitArt ? fxOf(c, 'fruitDmgPct') : 0)),
   }
 }
 
 /** What follows a blow: falls, broken guards, stunned foes, fruit splash, and the talents that remember the blow. */
-function afterBlow(world: World, combat: Combat, member: Member, foe: Foe, hit: ReturnType<typeof attackCheck>, roll: Roll, lines: string[], lastHit: Map<string, Member>, fruitArt: boolean) {
+function afterBlow(combat: Combat, member: Member, foe: Foe, hit: ReturnType<typeof attackCheck>, roll: Roll, lines: string[], lastHit: Map<string, Member>, fruitArt: boolean) {
   const c = member.character!
   const mine = marks(combat, c.name)
   const choice = combat.choices[member.id]

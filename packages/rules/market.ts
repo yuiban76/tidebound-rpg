@@ -2,7 +2,7 @@
 import { addDeed, regardPrice } from '../world/regard.ts'
 import { locations, npcs } from '../shared/protocol.ts'
 import type { NpcId } from '../shared/protocol.ts'
-import { tierLevel, weaponLabel } from '../world/forge.ts'
+import { forgedLabel, tierBonus, tierLevel, weaponLabel } from '../world/forge.ts'
 import { brokers, marineOffices, priceFor, resale, slipValue, slipsOf, specialByLabel, specials, traderSpecials } from '../world/market.ts'
 import type { Special, SpecialId } from '../world/market.ts'
 import { scale } from '../world/scale.ts'
@@ -88,6 +88,10 @@ export function buyWare(world: World, actor: Member, name: string, count = 1) {
   const refused = refuses(trader, c, ware.lawful)
   if (refused) return reject(refused)
   if (ware.kind === 'weapon' && c.level < tierLevel[ware.tier!]) return reject(ware.label + '要等級 ' + tierLevel[ware.tier!] + ' 才駕馭得了，你目前是 ' + c.level + '。')
+  // Tiers live on the kind of weapon, so a piece no better than the one already forged would be money thrown away.
+  const owned = ware.kind === 'weapon' ? c.gear?.[ware.weapon!] ?? 0 : 0
+  if (ware.kind === 'weapon' && owned >= ware.tier!)
+    return reject('你的' + weaponNames[ware.weapon!].replace(/^普通/, '') + '已經是「' + forgedLabel(ware.weapon!, owned, weaponNames[ware.weapon!]) + '」（' + tierBonus(owned) + '），' + ware.label + '沒有比較好，不用花這個錢。')
   const feeling = regardPrice(world, trader)
   if (feeling === 'refuse') return reject(npcs[trader] + '冷冷地看著你們：「我不做你們的生意。」')
   const price = Math.round(priceFor(world, island, trader, ware.price) * pct(fxOf(c, 'shopPct')) * feeling)
@@ -102,8 +106,8 @@ export function buyWare(world: World, actor: Member, name: string, count = 1) {
     const base = weaponItems[ware.weapon!]
     c.inventory[base] = (c.inventory[base] ?? 0) + 1
     ;(c.gear ??= {})[ware.weapon!] = Math.max(c.gear[ware.weapon!] ?? 0, ware.tier!)
-    if (c.weapon === 'fist' || c.weapon === ware.weapon) { c.weapon = ware.weapon!; note = '你改用' + weaponLabel(c, weaponNames[c.weapon]) + '。' }
-    else note = '可輸入「改用' + base + '」換武器。'
+    if (c.weapon === 'fist' || c.weapon === ware.weapon) { c.weapon = ware.weapon!; note = '你握上' + weaponLabel(c, weaponNames[c.weapon]) + '。' + (owned ? '（原本的「' + forgedLabel(ware.weapon!, owned, base) + '」只有' + tierBonus(owned) + '）' : '') }
+    else note = '可輸入「改用' + base + '」換上它。'
   } else c.inventory[ware.label] = (c.inventory[ware.label] ?? 0) + n
   addDeed(world, trader, c.name + '常來光顧', 2, 'customer', 12)
   return { text: npcs[trader] + '把' + lot(ware.label, n) + '交給你。購入' + lot(ware.label, n) + '，支出 ' + beli(price * n) + (n > 1 ? '（每個 ' + beli(price) + '）' : '') + '。' +

@@ -78,6 +78,12 @@ test('各島行商有自己的特產；精鋼武器要等級，買到就是強�
   assert.match(bought.text, /購入精鋼武士刀，支出 200,000 貝里/)
   assert.equal(c.gear?.sword, 1)
   assert.equal(c.inventory['普通武士刀'], 2)
+  // A piece no better than the one already forged is refused, and costs nothing.
+  const money = c.money
+  const same = act(world, member, { kind: 'buy', item: '精鋼武士刀' })
+  assert.match(same.text, /已經是「精鋼武士刀」.*沒有比較好/)
+  assert.equal(same.rejected, true)
+  assert.equal(c.money, money)
   assert.match(act(world, member, { kind: 'buy', item: 'flameDial' }).text, /火焰貝是特產，只有空島的行商有賣/)
   assert.deepEqual(familiarIntent('買皮甲'), { kind: 'buy', item: 'leather' })
 })

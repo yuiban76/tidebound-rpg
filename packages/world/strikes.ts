@@ -100,6 +100,8 @@ export type Strike = {
   /** The target's HP after the blow, when the text says it. */
   hp?: number, maxHp?: number
   crit: boolean, ko: boolean
+  /** A player's forged weapon, as the round's text names it: 「名匠武士刀」 and its tier. */
+  forged?: { label: string, tier: number }
 }
 
 const stylePower: Record<string, number> = { 普通攻擊: 1, 攻擊: 1, 強力攻擊: 1.4, 基礎特殊招式: 1.5, 進階招式: 1.8, 高強度連續攻擊: 1.5 }
@@ -127,6 +129,12 @@ const byAlly = new RegExp('^(.+?)使出(.+)攻擊(.+?)' + tail + left)
 const byFoe = new RegExp('^(.+?)反擊(.+?)' + tail)
 const byDial = /^(.+?)按下火焰貝，一道火柱噴向(.+?)，傷害 (\d+)。(?:.+? HP (\d+)／(\d+))?/
 
+/** The forged weapon a player's blow names in its breakdown: 「（武器骰 6，名匠武士刀 +30%，數值×10）」 (10% a tier). */
+function forgedIn(line: string): Strike['forged'] {
+  const m = /，([^，（）]+?) \+(\d+)%，數值×/.exec(line)
+  return m && Number(m[2]) >= 10 ? { label: m[1], tier: Math.round(Number(m[2]) / 10) } : undefined
+}
+
 /** Every blow that did damage, in the order it was struck. */
 export function strikesIn(text: string, players: Attacker[], lost?: Partial<Record<NpcId, true>>): Strike[] {
   const lines = text.split('\n')
@@ -140,7 +148,10 @@ export function strikesIn(text: string, players: Attacker[], lost?: Partial<Reco
     let m = byCannon.exec(line)
     if (m) return push({ from: m[1], to: m[2], side: 'ours', effect: 'cannon', move: '砲擊', power: 1.6 }, m[4], m[5], m[6], m[7])
     m = byPlayer.exec(line)
-    if (m) return push({ from: m[1], to: m[2], side: 'ours', ...playerBlow(players.find(p => p.name === m![1]), m[3]) }, m[4], m[5], m[6], m[7])
+    if (m) {
+      const forged = forgedIn(line)
+      return push({ from: m[1], to: m[2], side: 'ours', ...playerBlow(players.find(p => p.name === m![1]), m[3]), ...forged && { forged } }, m[4], m[5], m[6], m[7])
+    }
     m = byDial.exec(line)
     if (m) return push({ from: m[1], to: m[2], side: 'ours', effect: 'fire', move: '火焰貝', power: 1.6 }, '', m[3], m[4], m[5])
     m = byAlly.exec(line)

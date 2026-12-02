@@ -2,9 +2,6 @@
 import { allGates } from './fixtures.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { TestContext } from 'node:test'
-import { Game } from '../apps/host/game.ts'
-import { Store } from '../apps/host/store.ts'
 import { locations, npcs } from '../packages/shared/protocol.ts'
 import type { IslandId, LocationId, NpcId } from '../packages/shared/protocol.ts'
 import { makeCharacter, resolve, trainSkill } from '../packages/rules/engine.ts'
@@ -22,7 +19,7 @@ import { setFlag } from '../packages/world/flags.ts'
 import { traders } from '../packages/world/traders.ts'
 import { newWorld, npcPlace, npcRole, people } from '../packages/world/village.ts'
 import type { Member, World } from '../packages/world/village.ts'
-import { character, compatibilityFixture } from './fixtures.ts'
+import { character } from './fixtures.ts'
 
 const at = (day: number, hour: number) => (day - 1) * 1440 + hour * 60
 const dice = (...script: number[]) => (sides: number) => Math.min(sides, script.length ? script.shift()! : sides)
