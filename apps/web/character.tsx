@@ -12,6 +12,7 @@ import { conquerorCost } from '../../packages/rules/combat.ts'
 import { hakiRank } from '../../packages/rules/timeskip.ts'
 import { ownedTalents, rankOf, regionInfo, talentNodes, talentPointsEarned, talentPointsLeft, talentsPerLevel } from '../../packages/world/talents.ts'
 import { TalentForestDialog, TalentPreview } from './talent-forest.tsx'
+import { MasteryCard } from './mastery.tsx'
 import { FruitPanel } from './fruit.tsx'
 import { PortraitPicker } from './portrait.tsx'
 import type { View } from './network.ts'
@@ -66,7 +67,7 @@ export function CharacterPanel({ view, world, player, suggest, send, post, pause
     <Segments label="角色內容" value={page} onPick={setPage} options={[['skills', '能力', 0], ['talents', '天賦', Math.max(0, talentsLeft)],
       ['moves', '招式（' + c.techniques.filter(selfMade).length + '／6）', offers]]}/>
     {forest && <TalentForestDialog c={c} send={send} locked={locked} lockReason={fighting ? '戰鬥中不能調整天賦。' : '遊戲暫停中。'} onClose={() => setForest(false)}/>}
-    {page === 'talents' ? <TalentCard c={c} onOpen={() => setForest(true)}/> : page === 'skills' ? <>
+    {page === 'talents' ? <><TalentCard c={c} onOpen={() => setForest(true)}/><MasteryCard c={c} post={post} locked={locked}/></> : page === 'skills' ? <>
       <Card title="屬性" meta={<button type="button" className="link" onClick={() => { setPage('talents'); setForest(true) }}>到天賦林提升</button>}>
         <ul className="stats">{attributes.map(k => {
           const total = stat(c, k)

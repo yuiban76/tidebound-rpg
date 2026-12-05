@@ -190,6 +190,8 @@ export const messageSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('learnTalents'), ids: z.array(talentId).min(1).max(80) }),
   z.strictObject({ kind: z.literal('refundTalent'), id: talentId }),
   z.strictObject({ kind: z.literal('resetTalents') }),
+  // 武器精通: points into (or, negative, back out of) one attack method's mastery.
+  z.strictObject({ kind: z.literal('mastery'), weapon: z.enum(weapons), count: z.number().int().min(-50).max(50) }),
   // A self-made move: a name, a cost tier and an optional effect (橫掃 never comes as a flurry). forgetTechnique frees its slot.
   z.strictObject({ kind: z.literal('technique'), name: text(12), style: z.enum(['special', 'advanced', 'flurry']), effect: z.enum(['sweep', 'breach']).optional() }),
   z.strictObject({ kind: z.literal('forgetTechnique'), name: text(12) }),

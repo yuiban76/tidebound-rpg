@@ -162,6 +162,8 @@ export type Character = CharacterInput & {
   forest?: number
   /** Talent points on top of three a level: a human's extra, and the attribute and skill points of the old rules. */
   extraTalents?: number
+  /** 武器精通: talent points spent on each attack method, ranks without a ceiling (world/mastery.ts). */
+  mastery?: import('./mastery.ts').Mastery
   /** Day a 便當 (talent) was last eaten for free. */
   bentoDay?: number
 }

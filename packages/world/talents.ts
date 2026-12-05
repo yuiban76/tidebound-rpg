@@ -6,6 +6,7 @@
 import type { Attribute, Profession, Skill, Weapon } from '../shared/protocol.ts'
 import type { FruitKind } from './fruits.ts'
 import type { Character } from './village.ts'
+import { masteryFx, masteryPoints } from './mastery.ts'
 
 export const talentsPerLevel = 3
 export const talentTotal = 1000
@@ -35,6 +36,8 @@ export const fxKeys = [
   'hit', 'dmg', 'dmgPct', 'pierce', 'crit', 'critDice', 'die', 'powerDmg', 'flurryDmg', 'staTech', 'staFlurry', 'staAttack',
   'openingDmg', 'firstRoundHit', 'vsHakiHit', 'vsHakiDmg', 'armamentDmg', 'aweOnHit', 'aweOnCrit', 'freeShot', 'heatDmg',
   'downedAllyDmg', 'lowHpDmg', 'allOut',
+  // Weapon arts (world/mastery.ts)
+  'openingCrit', 'flurryExtra', 'execute', 'chain', 'critSplash',
   // Devil fruit moves
   'fruitHit', 'fruitDmg', 'fruitDmgPct', 'fruitCrit', 'fruitStaHalf', 'fruitSplash', 'fruitSweep', 'fruitFreeFirst', 'awakened',
   'fruitEarly', 'zoanHp',
@@ -309,12 +312,12 @@ type Route = { id: string, region: TalentRegion, items: string[], minors: Minor[
 const weaponLabel: Record<Weapon, string> = { fist: '徒手', kick: '腿技', sword: '刀劍', spear: '長槍', staff: '鐵棍', heavy: '大斧', musket: '火槍', sling: '彈弓', bow: '弓' }
 const weaponRoad = (weapon: Weapon, items: string[]): Route => ({
   id: 'w.' + weapon, region: 'combat', items, gap: 2,
-  minors: [[weaponLabel[weapon] + '傷害 +5%', { ['dmgPct@' + weapon]: 5 }], ['STA 上限 +1', { sta: 1 }], ['HP 上限 +1%', { hpPct: 1 }]],
+  minors: [[weaponLabel[weapon] + '傷害 +5%', { ['dmgPct@' + weapon]: 5 }], ['傷害 +2%', { dmgPct: 2 }], ['HP 上限 +1%', { hpPct: 1 }]],
 })
 /** A shared hub: its small nodes help every weapon of the group, so switching weapons inside it wastes nothing. */
 const hub = (id: string, scope: string, label: string, items: string[]): Route => ({
   id, region: 'combat', items, gap: 2,
-  minors: [[label + '傷害 +3%', { ['dmgPct@' + scope]: 3 }], ['STA 上限 +1', { sta: 1 }], [label + '傷害 +2%、HP 上限 +1%', { ['dmgPct@' + scope]: 2, hpPct: 1 }]],
+  minors: [[label + '傷害 +3%', { ['dmgPct@' + scope]: 3 }], ['傷害 +2%', { dmgPct: 2 }], [label + '傷害 +2%、HP 上限 +1%', { ['dmgPct@' + scope]: 2, hpPct: 1 }]],
 })
 /**
  * Each sea's roads in the order they lie on the chart. Hubs sit between the roads they serve: 射擊 among the guns and bows,
@@ -327,7 +330,7 @@ const routes: Route[] = [
   hub('c.ranged', 'ranged', '射擊', ['r.sight', 'r.pierce', 'r.weak', 'r.rhythm', 'r.first', 'k.sniper']),
   weaponRoad('musket', ['w.musket.quick', 'w.musket.ap', 'w.musket.save']),
   { id: 'c.core', region: 'combat', entry: true, items: ['c.instinct', 'c.technique', 'c.power', 'c.flurry', 'c.crit', 'c.deadly', 'k.allout'], gap: 2,
-    minors: [['傷害 +3%', { dmgPct: 3 }], ['STA 上限 +1', { sta: 1 }], ['傷害 +1%、HP 上限 +1%', { dmgPct: 1, hpPct: 1 }]] },
+    minors: [['傷害 +3%', { dmgPct: 3 }], ['傷害 +2%', { dmgPct: 2 }], ['傷害 +1%、HP 上限 +1%', { dmgPct: 1, hpPct: 1 }]] },
   weaponRoad('sword', ['w.sword.iron', 'w.sword.draw', 'w.sword.two', 'k.swordsman']),
   weaponRoad('spear', ['w.spear.thrust', 'w.spear.reach', 'w.spear.pierce']),
   hub('c.armed', 'armed', '兵器', ['a.grip', 'a.edge', 'a.parry', 'a.swing', 'a.split', 'k.master']),
@@ -338,30 +341,30 @@ const routes: Route[] = [
   hub('c.unarmed', 'unarmed', '拳腳', ['u.combo', 'u.close', 'u.vital', 'u.shock', 'u.burst']),
   weaponRoad('fist', ['w.fist.iron', 'w.fist.weight', 'w.fist.chain', 'k.body']),
   // Grand Line
-  { id: 's.sail', region: 'sea', items: ['s.weather', 's.wind', 's.escape', 's.helm', 'k.wander'], gap: 3, minors: [['航程時間 −2%', { voyagePct: -2 }], ['STA 上限 +1', { sta: 1 }], ['航程時間 −1%、HP 上限 +1%', { voyagePct: -1, hpPct: 1 }]] },
+  { id: 's.sail', region: 'sea', items: ['s.weather', 's.wind', 's.escape', 's.helm', 'k.wander'], gap: 3, minors: [['航程時間 −2%', { voyagePct: -2 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }], ['航程時間 −1%、HP 上限 +1%', { voyagePct: -1, hpPct: 1 }]] },
   { id: 's.guns', region: 'sea', items: ['s.gunner', 's.heavygun', 's.aim', 's.broadside'], gap: 3, minors: [['開砲傷害 +5%', { cannonDmgPct: 5 }], ['HP 上限 +2%', { hpPct: 2 }], ['船受到的損傷 −2%', { wearPct: -2 }]] },
-  { id: 's.command', region: 'sea', items: ['s.order', 's.together', 's.back', 's.plan'], gap: 3, minors: [['夥伴傷害 +2%、開砲傷害 +2%', { allyDmgPct: 2, cannonDmgPct: 2 }], ['STA 上限 +1', { sta: 1 }], ['HP 上限 +1%', { hpPct: 1 }]] },
+  { id: 's.command', region: 'sea', items: ['s.order', 's.together', 's.back', 's.plan'], gap: 3, minors: [['夥伴傷害 +2%、開砲傷害 +2%', { allyDmgPct: 2, cannonDmgPct: 2 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }], ['HP 上限 +1%', { hpPct: 1 }]] },
   { id: 's.crew', region: 'sea', items: ['s.popular', 's.captain', 's.trust', 's.bond', 'k.flag'], gap: 3, minors: [['夥伴傷害 +3%', { allyDmgPct: 3 }], ['HP 上限 +2%', { hpPct: 2 }], ['委託 XP +2%', { questXpPct: 2 }]] },
-  { id: 's.talk', region: 'sea', items: ['s.tongue', 's.threat', 's.friends', 's.news', 'k.peace'], gap: 3, minors: [['委託 XP +3%', { questXpPct: 3 }], ['STA 上限 +1', { sta: 1 }], ['商店價格 −1%', { shopPct: -1 }]] },
+  { id: 's.talk', region: 'sea', items: ['s.tongue', 's.threat', 's.friends', 's.news', 'k.peace'], gap: 3, minors: [['委託 XP +3%', { questXpPct: 3 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }], ['商店價格 −1%', { shopPct: -1 }]] },
   { id: 's.gold', region: 'sea', items: ['s.haggle', 's.treasure', 's.trader', 's.hunter', 'k.gold'], gap: 3, minors: [['貝里收入 +2%', { beliPct: 2 }], ['商店價格 −1%', { shopPct: -1 }], ['賣價 +2%', { sellPct: 2 }]] },
   // Unbowed sea
-  { id: 'g.body', region: 'grit', items: ['g.steel', 'g.wall', 'g.counter', 'g.stubborn', 'k.rock'], gap: 2, minors: [['HP 上限 +2%', { hpPct: 2 }], ['受到的傷害 −1%', { drPct: 1 }], ['STA 上限 +1', { sta: 1 }]] },
+  { id: 'g.body', region: 'grit', items: ['g.steel', 'g.wall', 'g.counter', 'g.stubborn', 'k.rock'], gap: 2, minors: [['HP 上限 +2%', { hpPct: 2 }], ['受到的傷害 −1%', { drPct: 1 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }]] },
   { id: 'g.tough', region: 'grit', items: ['g.calm', 'g.grit', 'g.recover', 'g.thick'], gap: 2, minors: [['HP 上限 +2%', { hpPct: 2 }], ['休息回復 +3%', { restPct: 3 }], ['受到的傷害 −1%', { drPct: 1 }]] },
-  { id: 'g.dodge', region: 'grit', items: ['g.swallow', 'g.critguard', 'g.shadow', 'g.reflex', 'k.unbowed'], gap: 2, minors: [['受到的傷害 −1%', { drPct: 1 }], ['STA 上限 +1', { sta: 1 }], ['HP 上限 +1%', { hpPct: 1 }]] },
+  { id: 'g.dodge', region: 'grit', items: ['g.swallow', 'g.critguard', 'g.shadow', 'g.reflex', 'k.unbowed'], gap: 2, minors: [['受到的傷害 −1%', { drPct: 1 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }], ['HP 上限 +1%', { hpPct: 1 }]] },
   { id: 'g.medic', region: 'grit', items: ['g.first', 'g.cure', 'g.field', 'g.herbs', 'k.angel'], gap: 2, minors: [['包紮回復 +5%', { healPct: 5 }], ['HP 上限 +2%', { hpPct: 2 }], ['藥的回復 +5%', { potionPct: 5 }]] },
-  { id: 'g.food', region: 'grit', items: ['g.glutton', 'g.feast', 'g.bento', 'g.diet', 'k.fury'], gap: 2, minors: [['料理回復 +5%', { cookPct: 5 }], ['STA 上限 +1', { sta: 1 }], ['休息回復 +3%', { restPct: 3 }]] },
+  { id: 'g.food', region: 'grit', items: ['g.glutton', 'g.feast', 'g.bento', 'g.diet', 'k.fury'], gap: 2, minors: [['料理回復 +5%', { cookPct: 5 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }], ['休息回復 +3%', { restPct: 3 }]] },
   { id: 'g.ship', region: 'grit', items: ['g.patch', 'g.refit', 'g.timber', 'g.keel'], gap: 2, minors: [['船受到的損傷 −2%', { wearPct: -2 }], ['HP 上限 +2%', { hpPct: 2 }], ['修船 +3', { repair: 3 }]] },
   // Devil fruit: each kind of fruit has its own road; the shared ones lie in the middle.
   { id: 'f.para', region: 'fruit', items: ['p.apply', 'p.extend', 'p.control', 'p.body', 'k.awakenP'], gap: 2, need: { fruit: 'paramecia' }, minors: [['果實招式傷害 +4%', { fruitDmgPct: 4 }], ['HP 上限 +2%', { hpPct: 2 }]] },
-  { id: 'f.core', region: 'fruit', items: ['f.develop', 'f.skill', 'f.resist', 'k.symbiosis'], gap: 2, need: { fruit: 'any' }, minors: [['果實招式傷害 +4%', { fruitDmgPct: 4 }], ['STA 上限 +1', { sta: 1 }]] },
+  { id: 'f.core', region: 'fruit', items: ['f.develop', 'f.skill', 'f.resist', 'k.symbiosis'], gap: 2, need: { fruit: 'any' }, minors: [['果實招式傷害 +4%', { fruitDmgPct: 4 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }]] },
   { id: 'f.shared', region: 'fruit', items: ['f.blend', 'f.pace'], gap: 3, need: { fruit: 'any' }, minors: [['果實招式傷害 +3%、傷害 +1%', { fruitDmgPct: 3, dmgPct: 1 }], ['HP 上限 +2%', { hpPct: 2 }]] },
   { id: 'f.zoan', region: 'fruit', items: ['z.wild', 'z.beast', 'z.sense', 'z.hybrid', 'k.awakenZ'], gap: 2, need: { fruit: 'zoan' }, minors: [['HP 上限 +2%', { hpPct: 2 }], ['傷害 +3%', { dmgPct: 3 }]] },
   { id: 'f.logia', region: 'fruit', items: ['l.phase', 'l.surge', 'l.disaster', 'l.mend', 'k.awakenL'], gap: 2, need: { fruit: 'logia' }, minors: [['果實招式傷害 +4%', { fruitDmgPct: 4 }], ['受到的傷害 −1%', { drPct: 1 }]] },
   // Haki
   { id: 'h.arm', region: 'haki', items: ['ha.2', 'h.harden', 'ha.3', 'h.coat', 'ha.4', 'h.black', 'ha.5', 'h.fist', 'ha.6', 'h.clash', 'k.ryuo'], gap: 1, need: { trained: true }, minors: [['傷害 +2%', { dmgPct: 2 }], ['HP 上限 +1%', { hpPct: 1 }]] },
   { id: 'h.all', region: 'haki', items: ['h.basics', 'h.breath', 'h.sense', 'k.fullHaki'], gap: 2, need: { trained: true }, minors: [['HP 上限 +2%', { hpPct: 2 }], ['傷害 +1%、受到的傷害 −1%', { dmgPct: 1, drPct: 1 }]] },
-  { id: 'h.conq', region: 'haki', items: ['h.conqueror', 'hc.sta', 'h.awe', 'h.wide', 'h.king', 'k.conqCoat'], gap: 2, need: { trained: true, conqueror: true }, minors: [['傷害 +2%', { dmgPct: 2 }], ['STA 上限 +1', { sta: 1 }]] },
-  { id: 'h.obs', region: 'haki', items: ['ho.2', 'h.read', 'ho.3', 'h.range', 'ho.4', 'h.mind', 'ho.5', 'h.weak', 'ho.6', 'h.field', 'k.future'], gap: 1, need: { trained: true }, minors: [['受到的傷害 −1%', { drPct: 1 }], ['STA 上限 +1', { sta: 1 }]] },
+  { id: 'h.conq', region: 'haki', items: ['h.conqueror', 'hc.sta', 'h.awe', 'h.wide', 'h.king', 'k.conqCoat'], gap: 2, need: { trained: true, conqueror: true }, minors: [['傷害 +2%', { dmgPct: 2 }], ['傷害 +2%', { dmgPct: 2 }]] },
+  { id: 'h.obs', region: 'haki', items: ['ho.2', 'h.read', 'ho.3', 'h.range', 'ho.4', 'h.mind', 'ho.5', 'h.weak', 'ho.6', 'h.field', 'k.future'], gap: 1, need: { trained: true }, minors: [['受到的傷害 −1%', { drPct: 1 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }]] },
 ]
 
 type Sea = Exclude<TalentRegion, 'start'>
@@ -370,9 +373,9 @@ type Border = { id: string, region: TalentRegion, between: [Sea, Sea], items: st
 const borders: Border[] = [
   { id: 'b.grit.combat', region: 'grit', between: ['grit', 'combat'], items: ['b.trade', 'b.guardstrike', 'b.patchup', 'b.hardy'], minors: [['傷害 +1%、HP 上限 +1%', { dmgPct: 1, hpPct: 1 }], ['受到的傷害 −1%', { drPct: 1 }]] },
   { id: 'b.fruit.grit', region: 'grit', between: ['fruit', 'grit'], items: ['b.vessel', 'b.ballast', 'b.mend', 'b.wild'], minors: [['HP 上限 +2%', { hpPct: 2 }], ['果實招式傷害 +2%、HP 上限 +1%', { fruitDmgPct: 2, hpPct: 1 }]] },
-  { id: 'b.sea.fruit', region: 'sea', between: ['sea', 'fruit'], items: ['b.seaborn', 'b.drift', 'b.legend', 'b.market'], minors: [['航程時間 −1%、HP 上限 +1%', { voyagePct: -1, hpPct: 1 }], ['STA 上限 +1', { sta: 1 }]] },
+  { id: 'b.sea.fruit', region: 'sea', between: ['sea', 'fruit'], items: ['b.seaborn', 'b.drift', 'b.legend', 'b.market'], minors: [['航程時間 −1%、HP 上限 +1%', { voyagePct: -1, hpPct: 1 }], ['受到的傷害 −1%、HP 上限 +1%', { drPct: 1, hpPct: 1 }]] },
   { id: 'b.haki.sea', region: 'sea', between: ['haki', 'sea'], items: ['b.gaze', 'b.voice', 'b.presence', 'b.weather'], minors: [['委託 XP +2%', { questXpPct: 2 }], ['HP 上限 +1%、受到的傷害 −1%', { hpPct: 1, drPct: 1 }]] },
-  { id: 'b.combat.haki', region: 'combat', between: ['combat', 'haki'], items: ['b.will', 'b.forged', 'b.edgeHaki', 'b.arrowHaki'], minors: [['傷害 +2%', { dmgPct: 2 }], ['STA 上限 +1', { sta: 1 }]] },
+  { id: 'b.combat.haki', region: 'combat', between: ['combat', 'haki'], items: ['b.will', 'b.forged', 'b.edgeHaki', 'b.arrowHaki'], minors: [['傷害 +2%', { dmgPct: 2 }], ['傷害 +2%', { dmgPct: 2 }]] },
 ]
 
 /**
@@ -498,7 +501,7 @@ function build() {
     all.forEach(([stop], i) => link(stop, all[(i + 1) % all.length][0]))
     return all
   }
-  const pools: Minor[] = [['HP 上限 +2%', { hpPct: 2 }], ['STA 上限 +1', { sta: 1 }]]
+  const pools: Minor[] = [['HP 上限 +2%', { hpPct: 2 }], ['傷害 +2%', { dmgPct: 2 }]]
 
   // The hub: every job's two notables round a ring, the six attribute gates round a smaller one inside it, joined by
   // spokes. The starts stand outside the hub, each joined to it but never to each other: a character turns round in the
@@ -826,7 +829,7 @@ export const talentList: readonly TalentNode[] = [...talentNodes.values()]
 let kindOfFruit: (fruit: string) => FruitKind | undefined = () => undefined
 export const registerFruitKinds = (kind: typeof kindOfFruit) => { kindOfFruit = kind }
 
-type Holder = Pick<Character, 'fighting' | 'level'> & Partial<Pick<Character, 'talents' | 'fruit' | 'haki' | 'extraTalents'>>
+type Holder = Pick<Character, 'fighting' | 'level'> & Partial<Pick<Character, 'talents' | 'fruit' | 'haki' | 'extraTalents' | 'mastery'>>
 
 /** Nodes the character holds without paying: the job's start, and the fruit's and haki's once they are open. */
 export function freeTalents(c: Holder) {
@@ -840,7 +843,7 @@ export const ownedTalents = (c: Holder) => new Set([...freeTalents(c), ...c.tale
 export const talentPointsEarned = (level: number) => talentsPerLevel * (level - 1)
 export function talentPointsLeft(c: Holder) {
   const free = new Set(freeTalents(c))
-  return talentPointsEarned(c.level) + (c.extraTalents ?? 0) - (c.talents ?? []).filter(id => !free.has(id)).length
+  return talentPointsEarned(c.level) + (c.extraTalents ?? 0) - (c.talents ?? []).filter(id => !free.has(id)).length - masteryPoints(c)
 }
 
 /** Whether the character meets what a node needs (a fruit of its kind, the two years, Conqueror's haki, a level). */
@@ -865,11 +868,13 @@ const cache = new Map<string, Fx>()
 /** Every effect the character's talents add up to. */
 export function talentFx(c: Holder): Fx {
   const owned = ownedTalents(c)
-  const key = [...owned].sort().join(',')
+  const key = [...owned].sort().join(',') + '|' + JSON.stringify(c.mastery ?? {})
   const known = cache.get(key)
   if (known) return known
   const sum: Fx = {}
   for (const id of owned) for (const [k, v] of Object.entries(talentNodes.get(id)?.fx ?? {})) sum[k] = (sum[k] ?? 0) + v
+  // Weapon mastery counts like talents (world/mastery.ts).
+  for (const [k, v] of Object.entries(masteryFx(c.mastery))) sum[k] = (sum[k] ?? 0) + v
   if (cache.size > 200) cache.clear()
   cache.set(key, sum)
   return sum

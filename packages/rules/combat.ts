@@ -2,6 +2,7 @@
 // The rules core rolls every die; the narrator only describes the committed result.
 import { settleChapterFight } from './chapters.ts'
 import { banterLines, requestOnHunt } from './storyteller.ts'
+import { artNamed } from '../world/mastery.ts'
 import { strawHatAllies } from './strawhat.ts'
 import { isStrawHat, luffyFight } from '../world/strawhat.ts'
 import { reunionMinute } from '../world/newworld.ts'
@@ -404,7 +405,7 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
     // 覺醒・自然系 turns every fruit move into one that reaches every foe.
     const everyone = effect === 'sweep' || (fruit.art && fxOf(fighter, 'fruitSweep') > 0)
     const swings = everyone ? standing(combat).map(foe => () => foe)
-      : Array.from({ length: style === 'flurry' ? 2 : 1 }, () => () => findFoe(combat, choice.target) ?? standing(combat)[0])
+      : Array.from({ length: style === 'flurry' ? 2 + fxOf(fighter, 'flurryExtra', fighter.weapon) : 1 }, () => () => findFoe(combat, choice.target) ?? standing(combat)[0])
     if (everyone) lines.push(fighter.name + '使出' + move + '橫掃全場！')
     for (const next of swings) {
       const foe = next()
@@ -417,16 +418,28 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
       if (solid === 'seastone') lines.push(fighter.name + '握著海樓石十手，' + foe.name + '的身體在這一擊中變得實在。')
       if (solid === 'haki') lines.push(fighter.name + '裹上武裝色霸氣，' + foe.name + '的自然系身體擋不住這一擊。')
       const t = talentBlow(world, combat, fighter, foe, style, fruit.art)
+      // 一閃 and its kin: the first blow that lands in this fight is a critical hit (world/mastery.ts).
+      const sure = fxOf(fighter, 'openingCrit', fighter.weapon) > 0 && !mine.openingCrit
       const hit = attackCheck(roll, { attr, skill: rankOf(fighter, skill) + weaponHit + spec.hit + (effect === 'sweep' ? effectRules.sweep.hit : 0) + baseHit(fighter, combat) + t.hit, def: defOf(foe), die,
         bonus: (effect === 'sweep' ? 0 : spec.damage) + (effect === 'breach' ? effectRules.breach.damage : 0) + baseDamage(fighter) + weaponDamage + t.dmg,
-        armor: Math.max(0, foe.armor - t.pierce), crit: t.crit, critDice: t.critDice, scaleBy: t.scaleBy })
+        armor: Math.max(0, foe.armor - t.pierce), crit: sure ? 19 : t.crit, critDice: t.critDice, scaleBy: t.scaleBy })
       const twice = hit.hit && fxOf(fighter, 'allOut') > 0 && !mine.allOut
       if (twice) { mine.allOut = 1; hit.damage *= 2 }
       foe.hp = Math.max(0, foe.hp - hit.damage)
       lines.push(fighter.name + '對' + foe.name + '使出' + move + '，D20 ' + hit.natural + '，合計 ' + hit.total + '／' + defOf(foe) +
         (hit.hit ? '，傷害 ' + hit.damage + '（武器骰 ' + hit.dice.join('+') + forgedPart(fighter) + '，數值×' + scale + '）。' + foe.name + ' HP ' + foe.hp + '／' + foe.maxHp + '。' : '，未命中。'))
       if (twice) lines.push(fighter.name + '捨身一擊！傷害加倍，但這場之後防禦 −2。')
+      if (sure && hit.hit) { mine.openingCrit = 1; lines.push('「' + artNamed(fighter, fighter.weapon, 'openingCrit') + '」：這一擊必定爆擊！') }
       afterBlow(combat, member, foe, hit, roll, lines, lastHit, fruit.art)
+      // A critical hit with a splashing art reaches every other foe (九山八海, 箭雨 …).
+      const spray = fxOf(fighter, 'critSplash', fighter.weapon)
+      if (hit.hit && hit.dice.length > 1 && spray) splash(combat, foe, Math.floor(hit.damage * spray / 100), member, lastHit, lines, '「' + artNamed(fighter, fighter.weapon, 'critSplash') + '」的餘勁')
+      // Felling a foe turns the blade on the next one, once a round (獅子歌歌, 鬼神斬, 連鎖拳).
+      if (foe.down && fxOf(fighter, 'chain', fighter.weapon) && mine.chained !== combat.round && standing(combat).length) {
+        mine.chained = combat.round
+        lines.push('「' + artNamed(fighter, fighter.weapon, 'chain') + '」！' + fighter.name + '順勢轉向下一個對手。')
+        swings.push(() => standing(combat)[0])
+      }
     }
   }
   allyStrikes(world, combat, roll, lines)
@@ -449,7 +462,7 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
         const mine = marks(combat, x.name)
         // A fruit user cannot swim: at sea a fall overboard costs defense (抗性 takes it away, 與果實共生 makes it worse).
         const overboard = x.fruit && combat.sea ? Math.max(0, 2 - fxOf(x, 'seaGuard')) + fxOf(x, 'seaPenalty') : 0
-        const talents = fxOf(x, 'def', x.weapon) + (guarding.has(m.id) ? fxOf(x, 'guard') : 0) + (x.hp < maxHP(x) / 4 ? fxOf(x, 'lowHpDef') : 0) +
+        const talents = fxOf(x, 'def', x.weapon) + (guarding.has(m.id) ? fxOf(x, 'guard', x.weapon) : 0) + (x.hp < maxHP(x) / 4 ? fxOf(x, 'lowHpDef') : 0) +
           (combat.round === 1 ? fxOf(x, 'firstRoundDef') + bestFx(here, 'round1AuraDef') : 0) + (mine.allOut ? -2 : 0) + (mine.foresee ? fxOf(x, 'foresight') : 0)
         return {
           // Observation haki reads the blow coming; armament hardens the body against it.
@@ -485,7 +498,7 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
     const mine = x && marks(combat, x.name)
     // 預判 reads the first blow of the fight; 元素化身 lets a blow without haki pass through.
     let dodge = ''
-    if (hit && x && mine && fxOf(x, 'dodgeFirst') && !mine.dodged) { mine.dodged = 1; hit = false; dodge = '，' + x.name + '早一步讀出這一擊，閃開了' }
+    if (hit && x && mine && fxOf(x, 'dodgeFirst', x.weapon) && !mine.dodged) { mine.dodged = 1; hit = false; dodge = '，' + x.name + '早一步讀出這一擊，閃開了' }
     else if (hit && x && !foe.haki && fxOf(x, 'phase') && roll(100) <= fxOf(x, 'phase')) { hit = false; dodge = '，攻擊穿過了' + x.name + '的元素身體' }
     const dice = hit ? [roll(foe.die)] : []
     if (hit && natural === 20 && !(x && fxOf(x, 'critGuard'))) dice.push(roll(foe.die))
@@ -879,7 +892,9 @@ function talentBlow(world: World, combat: Combat, c: Character, foe: Foe, style:
     crit: fxOf(c, 'crit', w) + (fruitArt ? fxOf(c, 'fruitCrit') : 0),
     critDice: fxOf(c, 'critDice', w),
     // The forged weapon's share comes with the talents' percentages.
-    scaleBy: pct(tierPct(tierOf(c)) + fxOf(c, 'dmgPct', w) + (fruitArt ? fxOf(c, 'fruitDmgPct') : 0)),
+    scaleBy: pct(tierPct(tierOf(c)) + fxOf(c, 'dmgPct', w) + (fruitArt ? fxOf(c, 'fruitDmgPct') : 0) +
+      // 斬鐵閃 and its kin: much harder on a foe a quarter HP from falling (world/mastery.ts).
+      (foe.hp <= foe.maxHp / 4 ? fxOf(c, 'execute', w) : 0)),
   }
 }
 

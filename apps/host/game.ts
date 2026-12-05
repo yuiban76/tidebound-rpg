@@ -4,7 +4,7 @@ import { aiInput, locations, npcs } from '../../packages/shared/protocol.ts'
 import type { Intent, Message, NpcId } from '../../packages/shared/protocol.ts'
 import { allocatePoint, guideFor, makeCharacter, needsReview, resolve, trainSkill, voteThreshold } from '../../packages/rules/engine.ts'
 import type { Roll } from '../../packages/rules/engine.ts'
-import { learnTalents, refundTalent, resetTalents } from '../../packages/rules/talents.ts'
+import { learnTalents, refundTalent, resetTalents, trainMastery } from '../../packages/rules/talents.ts'
 import { raiseCaps } from '../../packages/rules/gates.ts'
 import { ownedTalents, talentNodes } from '../../packages/world/talents.ts'
 import { regardView } from '../../packages/world/regard.ts'
@@ -386,11 +386,12 @@ export class Game {
     }
     demand(world.started && actor.character, '遊戲尚未開始。')
     demand(!actor.pendingJoin, '請先完成創角並準備，與隊伍會合後才能行動。')
-    if (msg.kind === 'allocate' || msg.kind === 'train' || msg.kind === 'learnTalents' || msg.kind === 'refundTalent' || msg.kind === 'resetTalents') {
+    if (msg.kind === 'allocate' || msg.kind === 'train' || msg.kind === 'learnTalents' || msg.kind === 'refundTalent' || msg.kind === 'resetTalents' || msg.kind === 'mastery') {
       demand(!world.combat?.participants.includes(id), msg.kind === 'train' ? '戰鬥中無法分配技能點。' : msg.kind === 'allocate' ? '戰鬥中無法分配屬性點。' : '戰鬥中不能調整天賦。')
       const c = actor.character
       const result = msg.kind === 'train' ? trainSkill(c, msg.skill) : msg.kind === 'allocate' ? allocatePoint(c, msg.attr)
-        : msg.kind === 'learnTalents' ? learnTalents(c, msg.ids) : msg.kind === 'refundTalent' ? refundTalent(c, msg.id) : resetTalents(c)
+        : msg.kind === 'learnTalents' ? learnTalents(c, msg.ids) : msg.kind === 'refundTalent' ? refundTalent(c, msg.id)
+        : msg.kind === 'mastery' ? trainMastery(c, msg.weapon, msg.count) : resetTalents(c)
       demand(!result.rejected, result.text)
       this.store.transaction(() => {
         world.version++
