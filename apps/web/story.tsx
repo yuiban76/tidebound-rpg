@@ -41,6 +41,8 @@ import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { Card, clock, Row, Rows, Segments, useSegment } from './side.tsx'
 import { talentPointsLeft } from '../../packages/world/talents.ts'
+import { Floats, MomentStage, Rolling, Toasts, XpBar, useMoments } from './moments.tsx'
+import { feel, setBuzz, setSound } from './sfx.ts'
 
 const phaseText = { queued: '排隊中', interpret: 'AI 理解與規則驗證中', narrate: '結果已存檔，旁白生成中' }
 // Only entry kinds that need explaining get a tag; results, narration and the player's own input speak for themselves.
@@ -78,9 +80,9 @@ function Log({ entries, names, draft, speaking, onPlay }: {
   </div>
 }
 
-/** A labelled bar for HP / STA in the status strip. */
-function Meter({ label, value, max, tone }: { label: string, value: number, max: number, tone: string }) {
-  return <div className={'meter meter-' + tone} title={label + ' ' + value + '／' + max}>
+/** A labelled bar for HP / STA in the status strip; `flash` shakes it red for a hit or glows it green for healing. */
+function Meter({ label, value, max, tone, flash }: { label: string, value: number, max: number, tone: string, flash?: 'hurt' | 'heal' }) {
+  return <div className={'meter meter-' + tone} title={label + ' ' + value + '／' + max} data-flash={flash}>
     <span>{label}</span>
     <div className="meter-track"><div className="meter-fill" style={{ width: Math.max(0, Math.min(100, value / max * 100)) + '%' }}/></div>
     <strong>{value}／{max}</strong>
@@ -118,6 +120,10 @@ export function Story({ view, send, history, connected, gap, review }: {
   const settledWorld = useRef(view.world)
   useEffect(() => { if (!rolling) settledWorld.current = view.world }, [rolling, view.world])
   const world = rolling ? settledWorld.current : view.world
+  // Wins, levels, bounties and the rest show once the dice and blows that led to them have played out.
+  const moments = useMoments(world, player, view.entries)
+  const [sound, setSoundOn] = useState(feel.sound)
+  const [buzzing, setBuzzOn] = useState(feel.buzz)
   const dice = rolling && diceOn ? diceIn(rolling.text) : []
   const strikes = rolling ? pickStrikes(blows(rolling.text), attackers.map(c => c.name)) : []
   // Nothing left to show for it (an option was just switched off): let the result through.
@@ -282,6 +288,9 @@ export function Story({ view, send, history, connected, gap, review }: {
   }
 
   return <div className={'game screen-' + screen}>
+    {moments.moment && !rolling && <MomentStage moment={moments.moment} name={character.name} portrait={portraits[player]}
+      onDone={moments.next} onTalents={() => { moments.next(); pickSide('me') }}/>}
+    <Toasts list={moments.toasts} onGone={moments.dropToast}/>
     {rolling && (fight
       ? <FightTray key={rolling.seq} {...fight} faces={Object.fromEntries(crew.map(m => [m.character!.name, portraits[m.id]]))} vitals={vitals()} showDice={dice.length > 0} onDone={() => setRolled(rolling.seq)}/>
       : dice.length > 0 && <DiceTray key={rolling.seq} rolls={dice.slice(0, 6)} onDone={() => setRolled(rolling.seq)}/>)}
@@ -289,10 +298,11 @@ export function Story({ view, send, history, connected, gap, review }: {
       <div className="hud-me"><PortraitPicker view={view} name={character.name} send={send} size="small"/>
         <div className="hud-place"><strong>{islands[island].name}</strong><span>{location}</span><span>{clock(world.minute)}</span></div></div>
       <div className="hud-stats">
-        <Meter label="HP" value={character.hp} max={maxHP(character)} tone="hp"/>
+        <Meter key={moments.hurt?.key} label="HP" value={character.hp} max={maxHP(character)} tone="hp" flash={moments.hurt?.kind}/>
         <Meter label="STA" value={character.sta} max={maxSTA(character)} tone="sta"/>
-        <span className="hud-money">{character.money.toLocaleString('zh-TW')} 貝里</span>
+        <span className="hud-money"><Rolling value={character.money}/> 貝里<Floats list={moments.money} className="floats-money"/></span>
       </div>
+      <XpBar c={character} floats={moments.xp}/>
     </header>
     {paused && <p role="status" className="notice warning">
       {!connected || !view.hostOnline ? '房主離線，世界暫停。' : 'AI 暫停，待處理行動已保留。'}</p>}
@@ -368,6 +378,8 @@ export function Story({ view, send, history, connected, gap, review }: {
                 setRolled(view.entries.at(-1)?.seq ?? 0)
                 try { localStorage.setItem('tide-attacks', e.target.checked ? 'on' : 'off') } catch { /* The choice just lasts for this visit. */ }
               }}/> 攻擊動畫</label>
+              <label className="check"><input type="checkbox" checked={sound} onChange={e => { setSound(e.target.checked); setSoundOn(e.target.checked) }}/> 音效</label>
+              {'vibrate' in navigator && <label className="check"><input type="checkbox" checked={buzzing} onChange={e => { setBuzz(e.target.checked); setBuzzOn(e.target.checked) }}/> 震動</label>}
               <VoiceSwitch voice={voice}/>
             </div>
             <VoiceSettingsPanel voice={voice}/>

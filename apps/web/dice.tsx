@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DiceRoll } from '../../packages/shared/dice.ts'
 import './dice.css'
+import { sfx } from './sfx.ts'
 
 /** A check, or one side of a fight. */
 export type Side = 'check' | 'ours' | 'foe'
@@ -167,6 +168,8 @@ export function DiceTray({ rolls, onDone }: { rolls: DiceRoll[], onDone: () => v
   const done = useRef(onDone)
   done.current = onDone
   useEffect(() => {
+    if (settled) sfx.settle()
+    else sfx.roll()
     const timer = settled ? setTimeout(() => done.current(), diceHold(rolls.length)) : setTimeout(() => setSettled(true), tumble)
     return () => clearTimeout(timer)
   }, [settled])

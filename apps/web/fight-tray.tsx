@@ -5,6 +5,7 @@ import effects, { glow, rnd, sparks, star } from './fx.ts'
 import type { Fx, G } from './fx.ts'
 import { afterimage, aura, crossCut, forgedImpact, gleam, hakiBolts, impact, shatter, soundWord, spotlight, variantOf } from './flair.ts'
 import { tierColours } from '../../packages/world/forge.ts'
+import { sfx } from './sfx.ts'
 import type { Variant } from './flair.ts'
 import './fight-tray.css'
 
@@ -268,6 +269,8 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
   const plan = useRef({ strikes, vitals })
 
   useEffect(() => {
+    if (phase === 'roll') sfx.roll()
+    if (phase === 'read' && showDice) sfx.settle()
     if (phase === 'strike') return
     const wait = phase === 'roll' ? diceTumble : strikes.length ? (showDice ? settle : 160) : diceHold(ours.length + foes.length)
     const timer = setTimeout(() => phase === 'roll' ? setPhase('read') : strikes.length ? setPhase('strike') : done.current(), wait)
@@ -289,6 +292,7 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
     const { beats, total } = schedule(plan.current.strikes)
     const hp = new Map(Object.entries(plan.current.vitals).map(([name, vital]) => [name, vital.hp]))
     const hit = new Set<number>()
+    const started = new Set<number>()
     let places = new Map<string, Point>()
     let box: Box = { x: 0, y: 0, w: 0, h: 0 }
     const bar = (name: string) => {
@@ -339,8 +343,15 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
         tray.style.scale = shown.zoom === 1 ? '' : shown.zoom.toFixed(3)
         if (shown.invert) tray.dataset.impact = ''
         else delete tray.dataset.impact
+        // The sound of each blow: a big one gathers, every one swings, and lands by its kind.
+        if (!started.has(shown.beat.start)) {
+          started.add(shown.beat.start)
+          if (strike.power >= 1.8 && !shown.beat.chained) sfx.charge(strike.power)
+          else sfx.swing(strike.power)
+        }
         if (shown.landed && !hit.has(shown.beat.start)) {
           hit.add(shown.beat.start)
+          sfx.hit(shown.beat.v.family, strike.power, strike.crit, strike.ko)
           hp.set(strike.to, strike.hp ?? Math.max(0, (hp.get(strike.to) ?? 0) - strike.damage))
           bar(strike.to)
           if (strike.ko) cards.get(strike.to)!.dataset.down = 'true'

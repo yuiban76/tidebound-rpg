@@ -1,0 +1,106 @@
+/* The celebration cards, the corner notices, and the status bar's rising numbers. */
+.moment {
+  position: fixed; z-index: 46; inset: 0; display: grid; place-items: center; padding: 1rem; cursor: pointer;
+  background: radial-gradient(ellipse at 50% 45%, #0b1a20cc, #05090cf0 70%); animation: mo-fade .25s ease-out;
+}
+.moment-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: .35rem; width: min(26rem, 92vw);
+  padding: 1.6rem 1.4rem 1.3rem; overflow: hidden; border: 3px double #e2b65e; border-radius: 16px; text-align: center; color: #fbf1d6;
+  background: linear-gradient(160deg, #1d3a45, #0f2129 70%); box-shadow: 0 18px 60px #000a, 0 0 0 1px #00000060;
+  animation: mo-pop .45s cubic-bezier(.2, 1.6, .4, 1);
+}
+.moment-skip { position: fixed; bottom: 1.2rem; left: 0; right: 0; margin: 0; text-align: center; font-size: .78rem; color: #fff9; }
+.mo-kicker { margin: 0; font-weight: 800; letter-spacing: .3em; text-indent: .3em; color: #e2b65e; font-size: .9rem; }
+.mo-title { position: relative; margin: 0; font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif; font-weight: 900; font-size: clamp(2rem, 9vw, 2.8rem); line-height: 1.15;
+  color: #fff; text-shadow: 0 3px 0 #0c1418, 0 0 22px #e2b65e88; animation: mo-slam .5s cubic-bezier(.2, 1.4, .4, 1) .05s both; }
+.mo-text { position: relative; margin: .1rem 0 0; color: #d9e4e2; font-size: .95rem; line-height: 1.6; }
+.mo-move { position: relative; margin: .2rem 0 0; padding: .15rem .7rem; border-radius: 1rem; background: #e2b65e26; color: #ffe3a3; font-weight: 700; font-size: .88rem; }
+.mo-rewards { position: relative; display: grid; gap: .35rem; width: 100%; margin: .7rem 0 0; padding: 0; list-style: none; }
+.mo-rewards li { display: flex; justify-content: space-between; align-items: baseline; padding: .4rem .8rem; border-radius: 8px; background: #ffffff12;
+  animation: mo-row .4s ease-out both; animation-delay: calc(.35s + var(--i) * .16s); }
+.mo-rewards span { color: #b9cbc8; font-size: .9rem; }
+.mo-rewards b { font-size: 1.15rem; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.mo-act { position: relative; margin-top: .8rem; padding: .45rem 1.2rem; border: 0; border-radius: 2rem; font-weight: 800; color: #1b303a; background: #e2b65e; cursor: pointer; }
+/* Light turning slowly behind a win and a level. */
+.mo-rays { position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg, #e2b65e22 0 8deg, transparent 8deg 20deg);
+  animation: mo-spin 14s linear infinite; mask-image: radial-gradient(circle, #000 20%, transparent 62%); }
+.moment[data-kind='defeat'] .moment-card { border-color: #7d8a90; background: linear-gradient(160deg, #2a2f33, #15191c 70%); }
+.moment[data-kind='defeat'] .mo-title { color: #c9d2d6; text-shadow: 0 3px 0 #000; }
+.moment[data-kind='level'] .moment-card { border-color: #ffd65a; }
+.mo-level { position: relative; display: flex; align-items: center; gap: .7rem; margin: 0; font-family: "Noto Serif TC", serif; font-weight: 900; }
+.mo-level span { font-size: 2rem; color: #9fb3b6; }
+.mo-level i { font-style: normal; color: #e2b65e; font-size: 1.6rem; }
+.mo-level b { font-size: 4.2rem; line-height: 1; color: #ffe08a; text-shadow: 0 4px 0 #6b4a12, 0 0 30px #ffd65a; animation: mo-slam .6s cubic-bezier(.2, 1.6, .4, 1) .2s both; }
+
+/* The wanted poster. */
+.moment[data-kind='bounty'] .moment-card { width: min(20rem, 86vw); padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; animation: mo-drop .7s cubic-bezier(.3, 1.4, .5, 1); }
+.mo-poster { position: relative; width: 100%; padding: 1rem 1.1rem 1.2rem; color: #3a2614; font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif;
+  background: radial-gradient(ellipse at 50% 40%, #f6e8c4, #e7cf98 75%, #cfae6c); border-radius: 3px; box-shadow: 0 20px 50px #000c, inset 0 0 40px #8a5f2a55;
+  transform: rotate(-1.5deg); }
+.mo-wanted { margin: 0; font-size: 3.3rem; font-weight: 900; letter-spacing: .06em; line-height: 1; font-family: Georgia, "Times New Roman", serif; }
+.mo-photo { display: grid; place-items: center; aspect-ratio: 4 / 3; margin: .5rem 0; overflow: hidden; border: 3px solid #3a2614; background: #d9c08a; }
+.mo-photo img { width: 100%; height: 100%; object-fit: cover; filter: sepia(.35) contrast(1.05); }
+.mo-photo span { font-size: 5rem; font-weight: 900; color: #6b4a22; }
+.mo-dead { margin: 0; font-size: 1.15rem; font-weight: 900; letter-spacing: .12em; font-family: Georgia, serif; }
+.mo-name { margin: .1rem 0 0; font-size: 1.7rem; font-weight: 900; }
+.mo-amount { display: flex; align-items: baseline; justify-content: center; gap: .3rem; margin: .1rem 0 0; font-size: 1.75rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.mo-amount small { font-size: .95rem; }
+.mo-marine { margin: .3rem 0 0; font-size: .72rem; letter-spacing: .5em; text-indent: .5em; opacity: .7; font-family: Georgia, serif; }
+.mo-stamp { position: absolute; right: -.7rem; top: 42%; padding: .25rem .6rem; border: 3px solid #c0261c; border-radius: 6px; color: #c0261c; font-weight: 900; font-size: 1.1rem;
+  background: #ffffff10; transform: rotate(-14deg); animation: mo-stamp .35s cubic-bezier(.3, 1.8, .5, 1) 1s both; }
+.moment[data-kind='chapter'] .mo-stamp { position: relative; right: auto; top: auto; margin-top: .6rem; font-size: 1.6rem; padding: .2rem .9rem; animation-delay: .6s; }
+.mo-stamp[data-lost] { border-color: #8a949a; color: #8a949a; }
+
+/* New companion, island, sea. */
+.mo-avatar { display: grid; place-items: center; width: 4.6rem; height: 4.6rem; margin-bottom: .3rem; border: 3px solid #e2b65e; border-radius: 50%;
+  font-family: "Noto Serif TC", serif; font-size: 2.2rem; font-weight: 900; color: #1b303a; background: radial-gradient(circle at 35% 30%, #fff4d0, #e2b65e); animation: mo-pop .5s cubic-bezier(.2, 1.6, .4, 1) .1s both; }
+.moment[data-kind='island'] .moment-card, .moment[data-kind='sea'] .moment-card { width: min(34rem, 96vw); border: 0; border-radius: 0; background: none; box-shadow: none; }
+.moment[data-kind='island'], .moment[data-kind='sea'] { background: linear-gradient(#000 0 12%, #0b1a20e6 12% 88%, #000 88%); }
+.mo-island { width: min(15rem, 60vw); filter: drop-shadow(0 8px 16px #0008); animation: mo-rise .8s ease-out both; }
+.moment[data-kind='island'] .mo-title, .moment[data-kind='sea'] .mo-title { font-size: clamp(2.4rem, 11vw, 3.6rem); letter-spacing: .08em; }
+.mo-waves { position: absolute; inset: 40% -10% -20%; mask-image: linear-gradient(transparent, #000 35%); background: repeating-radial-gradient(ellipse at 50% 120%, #4fa3c822 0 12px, transparent 12px 26px); animation: mo-swell 3s ease-in-out infinite alternate; }
+
+/* Corner notices. */
+.moment-toasts { position: fixed; z-index: 44; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; pointer-events: none; }
+.moment-toasts p { display: flex; align-items: center; gap: .45rem; margin: 0; padding: .45rem .85rem; border-radius: 2rem; font-weight: 700; font-size: .92rem;
+  color: #fbf1d6; background: #15303ae8; border: 1px solid #e2b65e88; box-shadow: 0 6px 18px #0006; animation: mo-toast 2.6s ease-out both; }
+.moment-toasts p span { color: #ffd65a; }
+.moment-toasts p[data-icon='forge'] { border-color: #ffd65a; }
+@media (max-width: 560px) { .moment-toasts { right: .6rem; left: .6rem; bottom: auto; top: .6rem; align-items: center; } }
+
+/* The status bar: rising numbers, a flashing HP bar, and the XP bar. */
+.hud-money, .xp-bar { position: relative; }
+.floats { position: absolute; right: 0; bottom: 100%; pointer-events: none; }
+.floats b { position: absolute; right: 0; bottom: 0; white-space: nowrap; font-size: .9rem; font-weight: 900; color: #e0533f; text-shadow: 0 1px 0 #fff; animation: mo-float 1.6s ease-out both; }
+.floats b[data-up] { color: #2f9a4f; }
+.floats-xp { right: auto; left: 50%; }
+.floats-xp b { right: auto; left: 0; translate: -50% 0; }
+.floats-xp b[data-up] { color: #b8860b; }
+.meter[data-flash='hurt'] { animation: mo-shake .4s; }
+.meter[data-flash='hurt'] .meter-track { animation: mo-red .6s; }
+.meter[data-flash='heal'] .meter-track { animation: mo-green .8s; }
+.xp-bar { display: flex; align-items: center; gap: .45rem; flex-basis: 100%; font-size: .74rem; font-weight: 700; color: var(--muted); }
+.xp-track { flex: 1; height: .32rem; border-radius: 1rem; overflow: hidden; background: #d9e2e0; }
+.xp-fill { height: 100%; border-radius: 1rem; background: linear-gradient(90deg, #d9a838, #ffd65a); transition: width .6s cubic-bezier(.3, 1.3, .5, 1); }
+.xp-bar small { font-variant-numeric: tabular-nums; }
+
+@keyframes mo-fade { from { opacity: 0; } }
+@keyframes mo-pop { from { opacity: 0; transform: scale(.7); } }
+@keyframes mo-slam { from { opacity: 0; transform: scale(2.2); } 60% { opacity: 1; } }
+@keyframes mo-row { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes mo-spin { to { transform: rotate(360deg); } }
+@keyframes mo-drop { from { opacity: 0; transform: translateY(-60vh) rotate(-12deg); } }
+@keyframes mo-stamp { from { opacity: 0; transform: rotate(-14deg) scale(3); } }
+@keyframes mo-rise { from { opacity: 0; transform: translateY(24px) scale(.9); } }
+@keyframes mo-swell { to { transform: translateY(-12px); } }
+@keyframes mo-toast { 0% { opacity: 0; transform: translateY(10px) scale(.92); } 10% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes mo-float { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
+@keyframes mo-shake { 20%, 60% { translate: -4px 0; } 40%, 80% { translate: 4px 0; } }
+@keyframes mo-red { 30% { box-shadow: 0 0 0 3px #e0533f, 0 0 14px #e0533f; } }
+@keyframes mo-green { 40% { box-shadow: 0 0 0 3px #3fa85a, 0 0 14px #3fa85a; } }
+@media (prefers-reduced-motion: reduce) {
+  .moment, .moment-card, .mo-title, .mo-level b, .mo-rewards li, .mo-stamp, .mo-avatar, .mo-island { animation-duration: .01s !important; animation-delay: 0s !important; }
+  .mo-rays, .mo-waves, .moment-toasts p { animation: none; }
+  .floats { display: none; }
+  .meter[data-flash] { animation: none; }
+}
