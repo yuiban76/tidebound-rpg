@@ -3,7 +3,8 @@ import { strawHatBlock } from './strawhat.ts'
 import { chooseSeaEvent, resolveBoard } from './sea-life.ts'
 import { addDeed, greetings, hearWords } from '../world/regard.ts'
 import { attributeLabels, locations, npcs, hakiSkills } from '../shared/protocol.ts'
-import type { CharacterInput, Intent, NpcId, Skill, HakiSkill, TalkTone } from '../shared/protocol.ts'
+import type { CharacterInput, Intent, NpcId, Skill, HakiSkill, TalkAsk, TalkTone } from '../shared/protocol.ts'
+import { requestOnTalk, settleAsk } from './storyteller.ts'
 import { asksAboutBoatCrew, asksAboutShipPurchase, dialogueQuestion, directions, routeBetween } from '../world/explore.ts'
 import { forgeNames, forges, forgedLabel, madeBeyond, maxTier, tierBonus, tierCost, tierLevel, tierOf, weaponLabel } from '../world/forge.ts'
 import { beli, scale, staScale } from '../world/scale.ts'
@@ -192,7 +193,7 @@ export function attackCheck(roll: Roll, stats: { attr: number, skill: number, de
 const isCombat = (intent: Intent): intent is CombatChoice =>
   ['attack', 'cannon', 'guard', 'flee', 'negotiate', 'useItem', 'conqueror'].includes(intent.kind)
 
-function converse(world: World, c: Character, npc: NpcId, raw: string, minute = world.minute, tone?: TalkTone): Result {
+function converse(world: World, c: Character, npc: NpcId, raw: string, minute = world.minute, tone?: TalkTone, by?: { actor: Member, roll: Roll, ask?: TalkAsk }): Result {
   const place = npcPlace(world, npc)
   if (!place) return reject(npcs[npc] + '目前不在你能找到的地方。')
   if (place !== c.place) return islandAt(place) === islandAt(c.place)
@@ -204,8 +205,10 @@ function converse(world: World, c: Character, npc: NpcId, raw: string, minute = 
   ;(world.memories[npc] ??= []).push(c.name + '在第 ' + minute + ' 分鐘交談：' + raw)
   // A friendly chat now and then counts a little; a harsh one does not.
   if (!tone || !['rude', 'insult', 'threat'].includes(tone)) addDeed(world, npc, '常和' + c.name + '聊天', 1, 'talk', 8)
-  // How the words land: kind ones warm them slowly, harsh ones cool them fast (world/regard.ts).
-  const felt = hearWords(world, npc, tone, c.name)
+  // How the words land: kind ones warm them slowly, harsh ones cool them fast (world/regard.ts). Then what the player
+  // asked for (rules/storyteller.ts), and any request this talk finishes.
+  const felt = hearWords(world, npc, tone, c.name) + (by?.ask ? settleAsk(world, by.actor, npc, by.ask, by.roll) : '') +
+    (by ? requestOnTalk(world, by.actor, npc) : '')
   const answer = asksAboutShipPurchase(raw) ? shipPurchaseInfo :
     asksAboutBoatCrew(raw) ? (boatCrewReplies[npc] ?? '那艘小艇上是誰，我不清楚。') : undefined
   if (answer) {
@@ -282,7 +285,7 @@ export function resolve(world: World, actor: Member, intent: Intent, raw: string
         return { text: c.name + '成立了自己的船團！現在可以邀請夥伴加入。', announce: true, minutes: 1 }
       }
       return { text: c.name + '提議成立船團。請所有成員在「團隊決議」投票。', announce: true, proposeCrew: true }
-    case 'talk': return converse(world, c, intent.npc, raw, world.minute, intent.tone)
+    case 'talk': return converse(world, c, intent.npc, raw, world.minute, intent.tone, { actor, roll, ask: intent.ask })
     case 'fruit': return chooseFruit(world, actor, intent.take, intent.fruit)
     case 'buyFruit': return buyFruit(world, actor, intent.fruit)
     case 'recruit': return recruitCompanion(world, actor, intent.npc, roll)

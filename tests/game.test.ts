@@ -17,6 +17,7 @@ import { newWorld, normalizeWorld } from '../packages/world/village.ts'
 import { routeBetween } from '../packages/world/explore.ts'
 import { character, compatibilityFixture } from './fixtures.ts'
 import { scale } from '../packages/world/scale.ts'
+import { queueChore } from '../packages/world/stories.ts'
 
 async function withGame(t: TestContext, count = 1, open = true) {
   const ai = await compatibilityFixture()
@@ -31,6 +32,8 @@ async function withGame(t: TestContext, count = 1, open = true) {
   // Sea encounters are random; tests that are not about them sail on calm seas.
   const calm = game.room(code)
   calm.calmSeas = true
+  // Requests, visits and the AI's background writing would add calls these tests count; the test of them turns it back on.
+  calm.calmStories = true
   calm.gates = allGates()
   game.store.save(calm)
   const ids = [view.player]
@@ -1076,4 +1079,26 @@ test('草帽一夥的夥伴模式：房主在大廳選玩法，開局後在風�
   await until(() => game.store.pending(code, id)?.phase === 'done' || game.room(code).members[0].character!.place === 'shellsTown')
   assert.equal(game.room(code).members[1].character!.place, 'shellsTown', '另一位玩家也跟著上了船')
   assert.ok(game.store.entries(code).some(entry => entry.text.includes('【出航】')))
+})
+
+test('AI 在沒人等的時候寫背景文字：報紙頭版、日誌、委託開場；寫好了才放進遊戲', async t => {
+  const { game, code, ids } = await withGame(t)
+  ready(game, code, ids)
+  await game.start(code)
+  const world = game.room(code)
+  world.calmStories = false
+  world.requests = [{ id: 'request:test', island: 'wind', giver: 'keeper', kind: 'hunt', reward: { beli: 1, xp: .1 }, title: '趕走惡棍',
+    text: '瑪琪諾說有人鬧事。（在島上說「四處找架打」打贏一場）', since: world.minute, until: world.minute + 2880 }]
+  queueChore(world, { kind: 'paper', day: 0, headlines: ['【報紙】東海：測試的消息'] })
+  queueChore(world, { kind: 'journal', day: 0, events: ['阿浪到了港口。', '阿浪買了繃帶。', '阿浪出航了。'] })
+  queueChore(world, { kind: 'request', request: 'request:test' })
+  game.store.save(world)
+  ;(game as unknown as { kick(code: string): void }).kick(code)
+  await until(() => !game.room(code).chores?.length)
+  const after = game.room(code)
+  assert.match(after.editions?.[0].text ?? '', /海軍本部今早證實了這則消息。\s+港口的商人都在談論這件事。/)
+  assert.deepEqual(after.journal?.[0], { day: 0, title: '出航的第一天', text: '一行人在港口準備就緒，迎著海風出發。' })
+  assert.equal(after.requests?.[0].title, '酒館的麻煩')
+  assert.match(after.requests![0].text, /老闆娘嘆了口氣[\s\S]*（在島上說「四處找架打」打贏一場）/, 'AI 寫的開場後面還留著規則的說明')
+  assert.ok(game.store.entries(code).some(entry => entry.text.startsWith('【世界經濟新聞報・第 1 期】')))
 })

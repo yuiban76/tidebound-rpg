@@ -104,6 +104,11 @@ export class Store {
     return (this.db.prepare('SELECT seq,actor,type,text,version,minute,action FROM events WHERE code=? AND seq<? ORDER BY seq DESC LIMIT 60')
       .all(code, before) as unknown as Entry[]).reverse()
   }
+  /** Log entries of a stretch of game time (the adventure log reads a whole day), oldest first, at most 200. */
+  entriesBetween(code: string, from: number, to: number) {
+    return this.db.prepare('SELECT seq,actor,type,text,version,minute,action FROM events WHERE code=? AND minute>=? AND minute<? ORDER BY seq LIMIT 200')
+      .all(code, from, to) as unknown as Entry[]
+  }
   unseen(code: string, after: number) {
     return Number(this.db.prepare('SELECT count(*) AS count FROM events WHERE code=? AND seq>?').get(code, after)!.count)
   }

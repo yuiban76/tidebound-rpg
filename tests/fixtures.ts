@@ -73,7 +73,10 @@ export async function compatibilityFixture() {
     const { model, messages, max_tokens, response_format, chat_template_kwargs, stream } = JSON.parse(body)
     const [system, user] = messages.map((message: { content: string }) => message.content)
     const kind = system.includes('連線測試') ? 'probe' : system.includes('意圖分類器') ? 'intent' : system.includes('NPC 台詞') ? 'dialogue'
-      : system.includes('旁白') ? 'narrative' : 'unexpected-generation'
+      : system.includes('旁白') ? 'narrative'
+      // Background writing (world/stories.ts): the front page, the log, a boss's lines, a request's story.
+      : system.includes('世界經濟新聞報') ? 'paper' : system.includes('冒險日誌') ? 'journal' : system.includes('戰鬥台詞') ? 'banter'
+      : system.includes('小委託') ? 'request' : 'unexpected-generation'
     const { rejected, problem } = accepted(kind, user, model, max_tokens)
     if (rejected) return
     Object.assign(seen.at(-1)!, { format: response_format?.type, thinking: chat_template_kwargs?.enable_thinking, stream: !!stream })
@@ -93,6 +96,10 @@ export async function compatibilityFixture() {
     if (kind === 'probe') content = 'OK'
     if (kind === 'narrative') content = narration
     if (kind === 'dialogue') content = '魯夫小時候常來店裡吃飯。'
+    if (kind === 'paper') content = '海軍本部今早證實了這則消息。\n港口的商人都在談論這件事。'
+    if (kind === 'journal') content = JSON.stringify({ title: '出航的第一天', text: '一行人在港口準備就緒，迎著海風出發。' })
+    if (kind === 'banter') content = JSON.stringify({ open: '就這點本事嗎！', hurt: '你們這群混蛋……', desperate: '我還沒輸！', down: '可惡……' })
+    if (kind === 'request') content = '```json\n' + JSON.stringify({ title: '酒館的麻煩', text: '老闆娘嘆了口氣：「最近總有人鬧事。」' }) + '\n```'
     if (stream && !problem) {
       // Server-sent events like OpenAI-compatible servers: the reply arrives in pieces.
       response.writeHead(200, { 'Content-Type': 'text/event-stream' })

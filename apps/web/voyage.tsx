@@ -11,6 +11,7 @@ import { crews } from '../../packages/world/crews.ts'
 import { capOf } from '../../packages/rules/engine.ts'
 import { boardTargets } from '../../packages/rules/sea-life.ts'
 import { CaptainPanel } from './captain.tsx'
+import { RequestsCard } from './stories.tsx'
 import { chapterHere, chapterKey, choiceBlock, difficulty, markName, opensText } from '../../packages/rules/chapters.ts'
 import { ballotNames, majority } from '../../packages/rules/consensus.ts'
 import { seaEvents } from '../../packages/world/sea-life.ts'
@@ -202,7 +203,11 @@ export function BoardPanel({ world, player, suggest }: PanelProps) {
 }
 
 /** An island's chapter: the scene the party is at, its choices (how, how hard, what helps), what they found, and the ending. */
-export function ChapterPanel({ world, player, suggest }: PanelProps) {
+export function ChapterPanel(props: PanelProps) {
+  // The island's small requests sit under its chapter (apps/web/stories.tsx).
+  return <><ChapterCard {...props}/><RequestsCard {...props}/></>
+}
+function ChapterCard({ world, player, suggest }: PanelProps) {
   const c = meIn(world, player)
   const island = islandAt(c.place)
   const here = chapterHere(world, island)

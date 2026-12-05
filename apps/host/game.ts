@@ -3,6 +3,7 @@ import { AiFault, AiProvider, IntentFormatFault } from '../../packages/ai/provid
 import { aiInput, locations, npcs } from '../../packages/shared/protocol.ts'
 import type { Intent, Message, NpcId } from '../../packages/shared/protocol.ts'
 import { allocatePoint, guideFor, makeCharacter, needsReview, resolve, trainSkill, voteThreshold } from '../../packages/rules/engine.ts'
+import type { Roll } from '../../packages/rules/engine.ts'
 import { learnTalents, refundTalent, resetTalents } from '../../packages/rules/talents.ts'
 import { raiseCaps } from '../../packages/rules/gates.ts'
 import { ownedTalents, talentNodes } from '../../packages/world/talents.ts'
@@ -41,6 +42,9 @@ function sagaContext(world: World, place: Character['place']) {
 import { portraitRevision } from './portrait.ts'
 import { catchUpTraining, timeskip, timeskipBlock } from '../../packages/rules/timeskip.ts'
 import { crewContext, passTime, startStrawHat, strawHatOpening } from '../../packages/rules/strawhat.ts'
+import { banterChore, journalDue, npcVisit, offerRequest, openRequests, partyNames } from '../../packages/rules/storyteller.ts'
+import { queueChore, storyDay } from '../../packages/world/stories.ts'
+import type { Chore } from '../../packages/world/stories.ts'
 import type { Entry, Store } from './store.ts'
 
 export class GameError extends Error {}
@@ -59,6 +63,8 @@ export class Game {
   #presence = new Map<string, Map<string, number>>()
   #probe?: AbortController
   #action?: { code: string, id: string, controller: AbortController }
+  /** Background writing the AI is doing (world/stories.ts chores); a player's action always takes the model back. */
+  #chore?: { code: string, controller: AbortController }
   #running = true
   #room?: string
   #monitor?: ReturnType<typeof setInterval>
@@ -81,7 +87,7 @@ export class Game {
     this.#action?.controller.abort()
   }
   private get busy() {
-    return !!(this.#probe || this.#action)
+    return !!(this.#probe || this.#action || this.#chore)
   }
   private monitor() {
     const room = this.#room && this.store.get(this.#room)
@@ -113,7 +119,9 @@ export class Game {
     this.#presence.get(code)?.delete(id)
   }
   private async checking<T>(run: (signal: AbortSignal) => Promise<T>) {
-    demand(!this.busy, '正在處理模型請求，請稍候。')
+    // Background writing gives way to a connection test; a player's action does not.
+    this.#chore?.controller.abort()
+    demand(!this.#probe && !this.#action, '正在處理模型請求，請稍候。')
     const controller = this.#probe = new AbortController()
     try {
       return await run(controller.signal)
@@ -615,13 +623,19 @@ export class Game {
       ...(crewContext(world) && { crew: crewContext(world) }),
       // What the world says about the party lately; passers-by may bring it up.
       legend: (world.legend ?? []).slice(-3).map(item => item.text),
+      // This morning's front page and the island's open requests (rules/storyteller.ts): people may talk about them.
+      ...((world.editions ?? []).at(-1) && { paper: world.editions!.at(-1)!.text.slice(0, 300) }),
+      requests: openRequests(world, islandAt(c.place)).map(request => npcs[request.giver] + '：' + request.title),
     }
   }
   private kick(code: string) {
+    // A player's action takes the model back from background writing; the chore stays queued for later.
+    if (this.#chore && this.store.pending(code)) this.#chore.controller.abort()
     if (!this.#running || this.busy || this.#room !== code || this.ai.status.state !== 'passed') return
     const world = this.room(code)
     const job = this.store.pending(code)
-    if (!job || !this.connected(world).has(world.members[0].id)) return
+    if (!this.connected(world).has(world.members[0].id)) return
+    if (!job) { this.writeChore(code, world); return }
     const controller = new AbortController()
     this.#action = { code, id: job.id, controller }
     void this.process(code, job.id, controller.signal).catch(error => {
@@ -629,6 +643,89 @@ export class Game {
     }).finally(() => {
       this.#action = undefined
       if (this.#room) this.kick(this.#room)
+    })
+  }
+  /** After an action: what the world does around the party (rules/storyteller.ts). Returns lines for the log. */
+  private storyBeats(code: string, world: World, actor: Member, roll: Roll): string[] {
+    const lines: string[] = []
+    const request = offerRequest(world, actor, roll)
+    if (request) lines.push(request)
+    const visit = npcVisit(world, actor, roll)
+    if (visit) lines.push(visit)
+    const banter = banterChore(world)
+    if (banter) queueChore(world, banter)
+    const day = journalDue(world)
+    if (day !== undefined) {
+      // What the party saw that day, without their own typing or chat: the rules' results, the story and the world.
+      const events = this.store.entriesBetween(code, day * 1440 + 360, (day + 1) * 1440 + 360)
+        .filter(entry => ['result', 'narrative', 'world'].includes(entry.type)).map(entry => entry.text.slice(0, 140))
+      if (events.length >= 3) queueChore(world, { kind: 'journal', day, events: events.slice(-40) })
+    }
+    return lines
+  }
+  /** Background writing when nobody is waiting: one chore at a time, dropped if it fails (its plain version stands). */
+  private writeChore(code: string, world: World) {
+    const chore = world.chores?.[0]
+    if (!chore || this.#chore || world.calmStories) return
+    const controller = new AbortController()
+    this.#chore = { code, controller }
+    void this.choreText(world, chore, controller.signal).then(output => {
+      if (controller.signal.aborted || this.#room !== code) return
+      this.settleChore(code, chore, output)
+    }).catch(() => {
+      // A failed chore is dropped; an interrupted one waits for the next quiet moment.
+      if (!controller.signal.aborted) this.settleChore(code, chore, undefined)
+    }).finally(() => {
+      if (this.#chore?.controller === controller) this.#chore = undefined
+      if (this.#room) this.kick(this.#room)
+    })
+  }
+  private async choreText(world: World, chore: Chore, signal: AbortSignal): Promise<unknown> {
+    switch (chore.kind) {
+      case 'paper': return this.ai.writeEdition({ day: chore.day + 1, headlines: chore.headlines, party: partyNames(world) }, signal)
+      case 'journal': return this.ai.writeJournal({ day: chore.day + 1, events: chore.events, party: partyNames(world) }, signal)
+      case 'banter': return this.ai.writeBanter({ name: npcs[chore.npc], facts: chore.facts, party: chore.party, moves: chore.moves }, signal)
+      case 'request': {
+        const request = (world.requests ?? []).find(r => r.id === chore.request)
+        if (!request) return undefined
+        return this.ai.writeRequest({ giver: npcs[request.giver], role: npcRole(world, request.giver), facts: npcFacts(world, request.giver).slice(0, 160),
+          task: request.text, place: locations[npcPlace(world, request.giver) ?? 'square'] }, signal)
+      }
+    }
+  }
+  /** Puts what the AI wrote where it belongs (or just drops the chore when there is nothing to put). */
+  private settleChore(code: string, chore: Chore, output: unknown) {
+    const world = this.room(code)
+    world.chores = (world.chores ?? []).filter(other => other.id !== chore.id)
+    const entries: string[] = []
+    if (output !== undefined) switch (chore.kind) {
+      case 'paper': {
+        const text = output as string
+        world.editions = [...(world.editions ?? []), { day: chore.day, text }].slice(-7)
+        entries.push('【世界經濟新聞報・第 ' + (chore.day + 1) + ' 期】\n' + text)
+        break
+      }
+      case 'journal': {
+        const { title, text } = output as { title: string, text: string }
+        world.journal = [...(world.journal ?? []), { day: chore.day, title, text }].slice(-60)
+        entries.push('【冒險日誌・第 ' + (chore.day + 1) + ' 天】' + title)
+        break
+      }
+      case 'banter':
+        // Only for the fight it was written for.
+        if (world.combat?.banter?.npc === chore.npc && world.combat.began === chore.fight) world.combat.banter.lines = output as never
+        break
+      case 'request': {
+        const request = (world.requests ?? []).find(r => r.id === chore.request)
+        const { title, text } = output as { title: string, text: string }
+        if (request && !request.doneBy) Object.assign(request, { title, text: text + '\n' + request.text.slice(request.text.lastIndexOf('（')), written: true })
+        break
+      }
+    }
+    this.store.transaction(() => {
+      world.version++
+      this.store.save(world)
+      for (const text of entries) this.store.entry(world, null, 'world', text)
     })
   }
   private async process(code: string, id: string, signal: AbortSignal) {
@@ -709,9 +806,11 @@ export class Game {
           const { news, lines } = passTime(world, result.minutes ?? 0, this.store.roller(code, id + ':time'))
           // Waiting out the two years (or joining afterwards) is training too.
           const trained = catchUpTraining(world)
+          // The world comes to the party: a request, someone who comes looking for them, a boss's lines, a day for the log.
+          const stories = this.storyBeats(code, world, actorAt(world), this.store.roller(code, id + ':story'))
           this.store.save(world)
           for (const item of news) this.store.entry({ ...world, minute: item.minute }, null, 'world', item.text)
-          after.push(...lines, ...trained)
+          after.push(...lines, ...trained, ...stories)
         }
         this.store.entry(world, result.announce ? null : job.actor, 'result', text, id)
         // What followed the action (the crew sailing with Luffy, the two years) reads after it.

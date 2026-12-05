@@ -83,13 +83,16 @@ export type ShipPart = (typeof shipParts)[number]
 export const freeDifficulties = ['easy', 'normal', 'hard', 'extreme'] as const
 /** How the player's words to someone land: thanks or care, praise, an offer of help, an apology, flattery, mockery, insult, a threat. */
 export const talkTones = ['kind', 'praise', 'help', 'apology', 'flatter', 'rude', 'insult', 'threat'] as const
+/** What a player tries to get out of someone while talking (rules/storyteller.ts): what they know, a better price, a favour. */
+export const talkAsks = ['secret', 'discount', 'favor'] as const
+export type TalkAsk = (typeof talkAsks)[number]
 export type TalkTone = (typeof talkTones)[number]
 export const intentSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('move'), to: z.enum(locationIds), talkTo: z.enum(npcIds).optional() }),
   z.strictObject({ kind: z.literal('guide') }),
   z.strictObject({ kind: z.literal('location') }),
   // tone: how the player's words land on the one spoken to (world/regard.ts turns it into a change of heart).
-  z.strictObject({ kind: z.literal('talk'), npc: z.enum(npcIds), tone: z.enum(talkTones).optional() }),
+  z.strictObject({ kind: z.literal('talk'), npc: z.enum(npcIds), tone: z.enum(talkTones).optional(), ask: z.enum(talkAsks).optional() }),
   z.strictObject({ kind: z.literal('meal'), dish: z.enum(['bread', 'rice']) }),
   z.strictObject({ kind: z.literal('crew') }),
   // An NPC joins the party (or leaves it). Only the rules core can make this true; a spoken "yes" in the story is not enough.

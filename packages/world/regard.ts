@@ -17,6 +17,7 @@ export type Deed = { minute: number, text: string, weight: number, kind?: string
 /** One thing the world says about the party, and how it sways each kind of person (`all` for anyone not named). */
 export type Legend = { minute: number, island: IslandId, text: string, sway: Partial<Record<Faction | 'all', number>>, paper?: boolean }
 export type Regard = { deeds: Deed[], /** When they last greeted the party on their own (so news is told once). */ greeted?: number,
+  /** When they last came looking for the party on their own (rules/storyteller.ts); the day they last granted an ask. */ visited?: number, askedDay?: number,
   /** Kind words taken today (they build slowly). */ kindDay?: number, kindToday?: number }
 
 export const attitudes = [

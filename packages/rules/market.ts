@@ -9,6 +9,7 @@ import { scale } from '../world/scale.ts'
 import { islandAt, islands } from '../world/sea.ts'
 import { shipName } from '../world/ships.ts'
 import { isTrader, traders, traderWares } from '../world/traders.ts'
+import { discountOf } from './storyteller.ts'
 import type { TraderId } from '../world/traders.ts'
 import { goods, itemFor, npcsAt, shops, weaponItems, weaponNames } from '../world/village.ts'
 import type { Character, Good, Member, World } from '../world/village.ts'
@@ -69,7 +70,8 @@ export function buyWare(world: World, actor: Member, name: string, count = 1) {
     }
     const feeling = fromTrader ? regardPrice(world, fromTrader) : 1
     if (feeling === 'refuse') return reject(npcs[fromTrader!] + '冷冷地看著你們：「我不做你們的生意。」')
-    const price = Math.round(priceFor(world, island, fromTrader, item.price) * pct(fxOf(c, 'shopPct')) * feeling)
+    // A merchant talked into a deal today takes that much off (rules/storyteller.ts).
+    const price = Math.round(priceFor(world, island, fromTrader, item.price) * pct(fxOf(c, 'shopPct') - discountOf(world, fromTrader)) * feeling)
     const broke = short(item.label, price, n)
     if (broke) return reject(broke)
     if (!fromTrader) world.stock[good] -= n
@@ -94,7 +96,7 @@ export function buyWare(world: World, actor: Member, name: string, count = 1) {
     return reject('你的' + weaponNames[ware.weapon!].replace(/^普通/, '') + '已經是「' + forgedLabel(ware.weapon!, owned, weaponNames[ware.weapon!]) + '」（' + tierBonus(owned) + '），' + ware.label + '沒有比較好，不用花這個錢。')
   const feeling = regardPrice(world, trader)
   if (feeling === 'refuse') return reject(npcs[trader] + '冷冷地看著你們：「我不做你們的生意。」')
-  const price = Math.round(priceFor(world, island, trader, ware.price) * pct(fxOf(c, 'shopPct')) * feeling)
+  const price = Math.round(priceFor(world, island, trader, ware.price) * pct(fxOf(c, 'shopPct') - discountOf(world, trader)) * feeling)
   // Food, medicine and supplies come in lots; a weapon or a set of armor is one piece.
   const n = ware.kind === 'weapon' || ware.kind === 'armor' ? 1 : wanted
   const broke = short(ware.label, price, n)

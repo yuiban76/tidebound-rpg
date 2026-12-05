@@ -364,6 +364,12 @@ export function familiarIntent(input: string, here?: LocationId): Intent | undef
   if (moneyFirst) return { kind: 'give', to: moneyFirst[2].trim(), money: Number(moneyFirst[1].replaceAll(',', '')) }
   const nameFirst = /^(?:給|交給|轉給|送給)\s*(.+?)\s*([\d,]+)\s*貝里$/.exec(text)
   if (nameFirst) return { kind: 'give', to: nameFirst[1].trim(), money: Number(nameFirst[2].replaceAll(',', '')) }
+  // Getting something out of someone (rules/storyteller.ts): 「跟托賓殺價」「向瑪琪諾打聽消息」「請村長幫忙」.
+  const asking = /^(?:跟|向|找|請|拜託)\s*(.+?)\s*(殺價|講價|算便宜一點|打聽(?:消息|情報|內幕|祕密|秘密|線索)?|探聽(?:消息|情報)?|幫(?:個)?忙|幫幫忙|要點東西)$/.exec(text)
+  if (asking && npcByName[asking[1]]) {
+    const ask = /殺價|講價|便宜/.test(asking[2]) ? 'discount' : /打聽|探聽/.test(asking[2]) ? 'secret' : 'favor'
+    return { kind: 'talk', npc: npcByName[asking[1]], ask }
+  }
   const giveItem = /^(?:把|將)\s*(?:(\d+)\s*(?:個|份|把|捲|發|件|本)\s*)?(.+?)\s*(?:轉交給|交給|送給|給)\s*(.+)$/.exec(text)
   // Handing things to NPCs is a story action (e.g. returning the log), so only teammates get the give shortcut.
   if (giveItem && !Object.hasOwn(npcByName, giveItem[3].trim())) return { kind: 'give', to: giveItem[3].trim(), item: giveItem[2].trim(), ...(giveItem[1] ? { count: Number(giveItem[1]) } : {}) }

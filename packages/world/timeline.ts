@@ -1,4 +1,5 @@
 import type { IslandId, LocationId, NpcId } from '../shared/protocol.ts'
+import { queueChore } from './stories.ts'
 import { canonTimeline, bossDefeats, luffyRoute, minuteOf } from './canon.ts'
 import type { CanonEvent, RouteStop, WorldEffect } from './canon.ts'
 import { expireOffers } from '../rules/fruits.ts'
@@ -260,6 +261,8 @@ function printPapers(world: World, news: { minute: number, text: string }[]) {
     world.paperQueue = (world.paperQueue ?? []).filter(item => item.due > out)
     for (const item of due)
       publish(world, news, { minute: out, kind: 'paper', text: item.text, ...(item.island && { island: item.island }), ...(item.event && { event: item.event }) })
+    // The AI writes the day's front page from these headlines when it is free (world/stories.ts); the headlines stand anyway.
+    if (due.length) queueChore(world, { kind: 'paper', day, headlines: due.map(item => item.text).slice(0, 8) })
     world.paperDay = day
   }
 }

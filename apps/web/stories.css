@@ -1,0 +1,13 @@
+/* 委託、報紙頭版、冒險日誌（apps/web/stories.tsx） */
+.requests { display: grid; gap: .55rem; padding: 0; list-style: none; }
+.requests li { display: grid; gap: .2rem; padding: .5rem .65rem; border-left: 3px solid var(--brass); border-radius: 4px 8px 8px 4px; background: #fbf4e0; }
+.requests strong { font-size: .95rem; }
+.requests small { color: var(--muted); font-size: .78rem; }
+.requests p { margin: .1rem 0; font-size: .86rem; line-height: 1.55; white-space: pre-line; }
+.requests .reward { color: #8a6418; font-weight: 700; }
+.requests button { justify-self: start; margin-top: .2rem; }
+.paper-front p { margin: 0 0 .45rem; font-size: .88rem; line-height: 1.65; }
+.paper-front p:first-of-type { font-weight: 700; }
+.journal-day { display: grid; gap: .2rem; padding: .35rem 0; }
+.journal-day + .journal-day { border-top: 1px dashed #dcc58d; }
+.journal-day p { margin: 0; font-size: .86rem; line-height: 1.6; }

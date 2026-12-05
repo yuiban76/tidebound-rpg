@@ -197,6 +197,10 @@ export type Combat = {
   chapter?: { island: IslandId, scene: string, pick: number }
   /** A bounty board target being brought in (rules/sea-life.ts). */
   board?: { id: string, rule?: 'alive' | 'night', reward: number, name: string }
+  /** The boss's lines for this fight, written by the AI once it starts (world/stories.ts). */
+  banter?: import('./stories.ts').Banter
+  /** When the fight began. */
+  began?: number
   /** What each fighter's talents have already used up or set going in this fight, by name (rules/talents.ts). */
   marks?: Record<string, Record<string, number>>
 }
@@ -308,6 +312,22 @@ export type World = {
   paperDay?: number
   /** Dice-checked free actions, newest last. Every AI prompt sees them so the story can leave canon. */
   chronicle?: string[]
+  /** Writing the AI does in the background when nobody is waiting (world/stories.ts, rules/storyteller.ts). */
+  chores?: import('./stories.ts').Chore[]
+  /** The AI-written front pages, newest last (the newest seven). */
+  editions?: { day: number, text: string }[]
+  /** The adventure log: each day the AI summed up, newest last; journalDay is the last day queued for it. */
+  journal?: { day: number, title: string, text: string }[]
+  journalDay?: number
+  /** Small requests from the people of the islands (rules/storyteller.ts); requestDay is when each island last had one. */
+  requests?: import('./stories.ts').Request[]
+  requestDay?: Partial<Record<IslandId, number>>
+  /** When someone last came looking for the party on their own (rules/storyteller.ts). */
+  lastVisit?: number
+  /** Turns off requests, visits and the AI's background writing (tests that count AI calls, like calmSeas for sea encounters). */
+  calmStories?: boolean
+  /** Merchants the party talked into a lower price: how much off, and until when. */
+  discounts?: Partial<Record<NpcId, { until: number, pct: number }>>
   /** Named NPCs knocked out until this minute; they cannot talk or fight before then. */
   npcDown?: Partial<Record<NpcId, number>>
   /** Named NPCs the players have beaten at least once (the timeline reacts to some of them). */

@@ -1,6 +1,7 @@
 // General synchronous-round combat (spec §7): every NPC can be fought, sea encounters use the same rules.
 // The rules core rolls every die; the narrator only describes the committed result.
 import { settleChapterFight } from './chapters.ts'
+import { banterLines, requestOnHunt } from './storyteller.ts'
 import { strawHatAllies } from './strawhat.ts'
 import { isStrawHat, luffyFight } from '../world/strawhat.ts'
 import { reunionMinute } from '../world/newworld.ts'
@@ -430,6 +431,8 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
   }
   allyStrikes(world, combat, roll, lines)
   turnPhases(combat, lines)
+  // The boss shouts at the turning points of the fight (rules/storyteller.ts).
+  lines.push(...banterLines(combat))
   if (!standing(combat).length) return victory(world, combat, lines, lastHit)
 
   // NPC turn: every foe still standing strikes a random fighter on the spot; a boss strikes once for each fighter facing it.
@@ -519,6 +522,8 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
   })
   combat.choices = {}
   combat.round++
+  // A round over: the boss may have something to say about it.
+  if (combat.participants.length) lines.push(...banterLines(combat))
   if (!combat.participants.length) return defeat(world, combat, lines)
   return { text: lines.join('\n'), announce: true, minutes: 1 }
 }
@@ -781,6 +786,7 @@ function victory(world: World, combat: Combat, lines: string[], lastHit: Map<str
   if (combat.reward && winners.length) lines.push(...payReward(world, winners.map(m => m.character!), combat.reward, islandAt(combat.place)))
   lines.push(...settleBoard(world, combat, winners.map(m => m.character!)))
   lines.push(...settleChapterFight(world, combat, winners.length > 0))
+  lines.push(...requestOnHunt(world, combat, winners))
   if (combat.gate && winners.length) {
     ;(world.gates ??= {})[combat.gate] = true
     lines.push('守關的「' + gateCrews[combat.gate].crew + '」被打倒了！往下一座島的航路打開了。')

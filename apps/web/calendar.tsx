@@ -2,6 +2,7 @@ import { canonTimeline } from '../../packages/world/canon.ts'
 import { islands } from '../../packages/world/sea.ts'
 import type { View } from './network.ts'
 import { Card, clock, More, Pill, Row, Rows } from './side.tsx'
+import { ChronicleCards } from './stories.tsx'
 
 const islandNames = Object.values(islands).map(island => island.name).sort((a, b) => b.length - a.length)
 /** 「【報紙】島・標題：內文」 in parts. Lines written another way keep everything in the body. */
@@ -51,5 +52,7 @@ export function CalendarPanel({ world }: { world: View['world'] }) {
       </>}
       <footer>現在是 {clock(world.minute)} · 下一期 {clock(nextPaper)}</footer>
     </section>
+    {/* The AI's front page and the adventure log (apps/web/stories.tsx). */}
+    <ChronicleCards world={world}/>
   </>
 }
