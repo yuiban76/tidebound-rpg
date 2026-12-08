@@ -6,13 +6,14 @@ import { guideFor, maxHP, maxSTA } from '../../packages/rules/engine.ts'
 import { sceneQuestion } from '../../packages/world/explore.ts'
 import { islandAt, islands, paceNames, selectedRoute } from '../../packages/world/sea.ts'
 import { canonTimeline } from '../../packages/world/canon.ts'
-import { party } from '../../packages/world/village.ts'
+import { npcRole, party } from '../../packages/world/village.ts'
 import type { View } from './network.ts'
 import type { Entry } from '../host/store.ts'
 import { IslandMap, SeaMap } from './world-map.tsx'
 import { HerePanel } from './here.tsx'
 import { Bulletin } from './bulletin.tsx'
 import { CombatPanel } from './combat.tsx'
+import { foeMarks } from './fight-marks.ts'
 import { IslandAdventure, VoyagePanel, GatePanel, TrainingPanel, SeaEventPanel, BoardPanel, ChapterPanel } from './voyage.tsx'
 import { CharacterPanel } from './character.tsx'
 import { BagPanel } from './bag.tsx'
@@ -129,6 +130,11 @@ export function Story({ view, send, history, connected, gap, review }: {
   const backlog = waiting.length > 3 ? waiting.at(-1)!.seq : 0
   useEffect(() => { if (backlog) setRolled(backlog) }, [backlog])
   const settledWorld = useRef(view.world)
+  // The last fight round the page has finished showing, and what the party's blows did to each foe in it (the foe
+  // cards pop a number for it). Rounds from before the page opened are not replayed.
+  const openedAt = useRef(view.entries.at(-1)?.seq ?? 0)
+  const lastRound = rolling ? undefined : view.entries.findLast(entry => entry.type === 'result' && entry.seq > openedAt.current && /第 \d+ 回合/.test(entry.text))
+  const roundMarks = lastRound ? { seq: lastRound.seq, byFoe: foeMarks(lastRound.text, attackers, view.world.fruitLost) } : undefined
   useEffect(() => { if (!rolling) settledWorld.current = view.world }, [rolling, view.world])
   const world = rolling ? settledWorld.current : view.world
   // Wins, levels, bounties and the rest show once the dice and blows that led to them have played out.
@@ -355,7 +361,8 @@ export function Story({ view, send, history, connected, gap, review }: {
         </div>
 
         <VoiceBar voice={voice}/>
-        {combat && <CombatPanel combat={combat} guns={combat.atSea ? partLevel(world.ship, 'cannon') : 0} character={character} player={player} suggest={suggest}/>}
+        {combat && <CombatPanel combat={combat} guns={combat.atSea ? partLevel(world.ship, 'cannon') : 0} character={character} player={player} suggest={suggest}
+          marks={roundMarks} role={npc => npcRole(world, npc)}/>}
         <form className="composer" onSubmit={submit}>
           {!chat && !combat && <div className="action-suggestions">
             <p className="hint">你在<strong>{location}</strong>。{character.conversingWith && '你正和' + npcs[character.conversingWith] + '交談。'}</p>

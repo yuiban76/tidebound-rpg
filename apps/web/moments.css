@@ -107,3 +107,14 @@
   .floats { display: none; }
   .meter[data-flash] { animation: none; }
 }
+
+/* 懸賞海報：下載鈕，以及角色頁縮小版（apps/web/poster-card.tsx） */
+.mo-save { margin-top: .7rem; }
+.poster-mini { display: grid; justify-items: center; padding: .4rem 0 .7rem; }
+.poster-mini .mo-poster { width: min(15rem, 100%); padding: .7rem .8rem .9rem; box-shadow: 0 8px 20px #0004, inset 0 0 30px #8a5f2a55; text-align: center; }
+.poster-mini .mo-wanted { font-size: 2.2rem; }
+.poster-mini .mo-photo span { font-size: 3.2rem; }
+.poster-mini .mo-dead { font-size: .8rem; }
+.poster-mini .mo-name { font-size: 1.2rem; }
+.poster-mini .mo-amount { font-size: 1.2rem; }
+.mo-art { font-size: 2.6rem; letter-spacing: .15em; text-shadow: 0 3px 0 #0006, 0 0 18px #ffd75a88; }

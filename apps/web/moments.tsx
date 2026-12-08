@@ -2,6 +2,8 @@
 // behind the party, and every coin, point of XP and item that comes in. The page compares the player's state before and
 // after each change of the world, so the rules and the narrator know nothing of it. Each player sees their own.
 import { useEffect, useRef, useState } from 'react'
+import type { Weapon } from '../../packages/shared/protocol.ts'
+import { downloadPoster } from './poster.ts'
 import type { CSSProperties } from 'react'
 import { npcs } from '../../packages/shared/protocol.ts'
 import { xpToNext } from '../../packages/rules/engine.ts'
@@ -44,7 +46,7 @@ export function useMoments(world: View['world'], player: string, entries: Entry[
     // The first look is the state the page opened on: nothing in it is news.
     if (!before || !now) return
     const said = latest.current.filter(entry => entry.seq > before.seq && (entry.actor === player || entry.actor === null)).map(entry => entry.text).join('\n')
-    const change = compare(before, now, said)
+    const change = compare(before, now, said, Object.fromEntries((world.requests ?? []).map(request => [request.id, request.title])))
     const id = () => ++ids.current
     if (change.moments.length) setQueue(list => [...list, ...change.moments])
     if (change.notices.length) setToasts(list => [...list, ...change.notices.map(notice => ({ ...notice, id: id() }))])
@@ -104,7 +106,8 @@ export function Toasts({ list, onGone }: { list: Toast[], onGone: (id: number) =
     <p key={t.id} data-icon={t.icon}><span aria-hidden="true">{t.icon === 'item' ? '✦' : t.icon === 'forge' ? '⚒' : t.icon === 'team' ? '★' : t.icon === 'win' ? '⚔' : '💨'}</span>{t.text}</p>)}</div>
 }
 
-const lasts: Record<Moment['kind'], number> = { victory: 3400, defeat: 2800, level: 4600, bounty: 5600, join: 4200, island: 3600, sea: 4200, chapter: 4200 }
+const artWeapon: Record<Weapon, string> = { fist: '徒手', kick: '腿技', sword: '刀劍', spear: '長槍', staff: '鐵棍', heavy: '大斧', musket: '火槍', sling: '彈弓', bow: '弓' }
+const lasts: Record<Moment['kind'], number> = { victory: 3400, defeat: 2800, level: 4600, bounty: 5600, join: 4200, island: 3600, sea: 4200, chapter: 4200, art: 3800 }
 
 /** One card at a time over the page: tap, click or Escape moves on, and each also goes by itself. */
 export function MomentStage({ moment, name, portrait, onDone, onTalents }: {
@@ -113,7 +116,7 @@ export function MomentStage({ moment, name, portrait, onDone, onTalents }: {
   const done = useRef(onDone)
   done.current = onDone
   useEffect(() => {
-    const play = { victory: sfx.victory, defeat: sfx.defeat, level: sfx.level, bounty: sfx.poster, join: sfx.join, island: sfx.island, sea: sfx.milestone, chapter: sfx.milestone }[moment.kind]
+    const play = { victory: sfx.victory, defeat: sfx.defeat, level: sfx.level, bounty: sfx.poster, join: sfx.join, island: sfx.island, sea: sfx.milestone, chapter: sfx.milestone, art: sfx.level }[moment.kind]
     play()
     const timer = setTimeout(() => done.current(), lasts[moment.kind])
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape' || event.key === 'Enter') done.current() }
@@ -136,6 +139,7 @@ function label(m: Moment, name: string) {
     case 'island': return '抵達' + islands[m.island].name
     case 'sea': return '進入' + seaNames[m.sea]
     case 'chapter': return chapters[m.island]!.title + '完結'
+    case 'art': return name + '學會了奧義「' + m.name + '」'
   }
 }
 
@@ -173,6 +177,7 @@ function body(m: Moment, name: string, portrait: string | undefined, onTalents: 
       <p className="mo-amount"><Rolling value={m.to} from={m.from} ms={1600}/><small>貝里</small></p>
       <p className="mo-marine">MARINE</p>
       <span className="mo-stamp">懸賞金提高</span>
+      <button type="button" className="mo-act mo-save" onClick={event => { event.stopPropagation(); void downloadPoster(name, m.to, portrait) }}>下載海報</button>
     </div>
     case 'join': {
       const mate = m.npc === 'luffy' ? undefined : recruitable[m.npc]
@@ -206,6 +211,12 @@ function body(m: Moment, name: string, portrait: string | undefined, onTalents: 
         <span className="mo-stamp" data-lost={ending.lost || undefined}>{ending.lost ? '落幕' : '完'}</span>
       </>
     }
+    case 'art': return <>
+      <div className="mo-rays" aria-hidden="true"/>
+      <p className="mo-kicker">{artWeapon[m.weapon]}精通・奧義習得</p>
+      <h2 className="mo-title mo-art">{m.name}</h2>
+      <p className="mo-text">{m.text}</p>
+    </>
   }
 }
 
@@ -219,3 +230,4 @@ export function XpBar({ c, floats }: { c: Character, floats: Float[] }) {
     <Floats list={floats} className="floats-xp"/>
   </div>
 }
+

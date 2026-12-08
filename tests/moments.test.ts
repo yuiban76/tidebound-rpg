@@ -153,3 +153,15 @@ test('戰鬥外受傷會閃紅；休息回血會發綠光', () => {
   c.hp += 20
   assert.equal(compare(before, look(w), '').hp, 'heal')
 })
+
+test('學會武器奧義跳一張招式卡；完成委託、得到章節線索各跳一則通知', () => {
+  const { w, c } = world()
+  const before = look(w)
+  c.mastery = { sword: 10 }
+  w.requests = [{ id: 'r1', island: 'wind', giver: 'keeper', kind: 'hunt', reward: { beli: 100, xp: .1 }, title: '趕走惡棍', text: '', since: 0, until: 9999, doneBy: c.name }]
+  w.chapters = { alabasta: { scene: 'x', marks: ['dancePowder'], log: [] } }
+  const change = compare(before, look(w), '', { r1: '趕走惡棍' })
+  assert.deepEqual(change.moments, [{ kind: 'art', weapon: 'sword', name: '一閃', text: '每場戰鬥第一次命中必定爆擊。' }])
+  assert.ok(change.notices.some(notice => notice.text === '委託完成：趕走惡棍'))
+  assert.ok(change.notices.some(notice => notice.text.startsWith('得到線索：')))
+})

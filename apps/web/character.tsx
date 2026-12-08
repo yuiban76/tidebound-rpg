@@ -13,8 +13,9 @@ import { hakiRank } from '../../packages/rules/timeskip.ts'
 import { ownedTalents, rankOf, regionInfo, talentNodes, talentPointsEarned, talentPointsLeft, talentsPerLevel } from '../../packages/world/talents.ts'
 import { TalentForestDialog, TalentPreview } from './talent-forest.tsx'
 import { MasteryCard } from './mastery.tsx'
+import { PosterCard } from './poster-card.tsx'
 import { FruitPanel } from './fruit.tsx'
-import { PortraitPicker } from './portrait.tsx'
+import { PortraitPicker, usePortraits } from './portrait.tsx'
 import type { View } from './network.ts'
 import type { Character } from '../../packages/world/village.ts'
 import { useState } from 'react'
@@ -32,6 +33,7 @@ export function CharacterPanel({ view, world, player, suggest, send, post, pause
   const fighting = !!world.combat?.participants.includes(player)
   const locked = paused || fighting
   const talentsLeft = talentPointsLeft(c)
+  const portraits = usePortraits()
   const cap = skillCap(c.level)
   const offers = (world.fruitOffers ?? []).filter(offer => offer.to === player).length
   // Skill ranks count what the talent forest adds (and are held to the level's cap).
@@ -68,6 +70,7 @@ export function CharacterPanel({ view, world, player, suggest, send, post, pause
       ['moves', '招式（' + c.techniques.filter(selfMade).length + '／6）', offers]]}/>
     {forest && <TalentForestDialog c={c} send={send} locked={locked} lockReason={fighting ? '戰鬥中不能調整天賦。' : '遊戲暫停中。'} onClose={() => setForest(false)}/>}
     {page === 'talents' ? <><TalentCard c={c} onOpen={() => setForest(true)}/><MasteryCard c={c} post={post} locked={locked}/></> : page === 'skills' ? <>
+      <PosterCard name={c.name} bounty={c.bounty} portrait={portraits[player]}/>
       <Card title="屬性" meta={<button type="button" className="link" onClick={() => { setPage('talents'); setForest(true) }}>到天賦林提升</button>}>
         <ul className="stats">{attributes.map(k => {
           const total = stat(c, k)

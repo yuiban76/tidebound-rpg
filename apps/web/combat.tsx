@@ -2,8 +2,9 @@ import { conquerorCost } from '../../packages/rules/combat.ts'
 import { fxOf } from '../../packages/world/talents.ts'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Message } from '../../packages/shared/protocol.ts'
-import { tierNames } from '../../packages/world/foes.ts'
+import type { Message, NpcId } from '../../packages/shared/protocol.ts'
+import { BossBanner, FoeCards } from './foe-cards.tsx'
+import type { RoundMarks } from './foe-cards.tsx'
 import type { Character, Technique, TechniqueEffect } from '../../packages/world/village.ts'
 import { effectLabels, selfMade, techniqueEffects } from '../../packages/world/village.ts'
 import type { View } from './network.ts'
@@ -16,8 +17,9 @@ const styleLabels = { special: '基礎特殊招式・3 STA', advanced: '進階�
 const soaks = [{ label: '水壺', weakness: 'water', command: '潑水：' }, { label: '衝擊貝', weakness: 'dial', command: '衝擊貝震：' }] as const
 
 /** The fight in progress: who is left standing and one-click commands for this round. */
-export function CombatPanel({ combat, guns, character, player, suggest }: {
+export function CombatPanel({ combat, guns, character, player, suggest, marks, role }: {
   combat: Combat, /** Cannons the ship can fire this round (0 on land). */ guns: number, character: Character, player: string, suggest: (command: string) => void,
+  /** What the party's blows did last round (apps/web/fight-marks.ts), and how to name a boss. */ marks?: RoundMarks, role?: (npc: NpcId) => string,
 }) {
   const title = useId()
   const standing = combat.foes.filter(foe => !foe.down && !foe.surrendered)
@@ -28,14 +30,8 @@ export function CombatPanel({ combat, guns, character, player, suggest }: {
       <h2 id={title}>{combat.atSea ? '海上戰鬥' : '戰鬥'} · 第 {combat.round} 回合</h2>
       <span>{combat.locked.length}／{combat.participants.length} 已鎖定</span>
     </div>
-    <ul className="foe-list" aria-label="對手">
-      {combat.foes.map(foe => <li key={foe.id} data-down={foe.down || foe.surrendered}>
-        <strong>{foe.name}</strong>
-        <span className="hint">{tierNames[foe.tier]}{foe.logia ? (foe.exposed ? ' · 自然系（現形中，剩 ' + foe.exposed + ' 回合）' : ' · 自然系') : ''}{foe.breached ? ' · 破甲（剩 ' + foe.breached + ' 回合）' : ''}{foe.bounty ? ' · 懸賞 ' + foe.bounty.toLocaleString('en-US') : ''}</span>
-        <meter min={0} max={foe.maxHp} value={foe.hp} aria-label={foe.name + ' HP'}/>
-        <span>{foe.down ? '倒下' : foe.surrendered ? '收手' : 'HP ' + foe.hp + '／' + foe.maxHp}</span>
-      </li>)}
-    </ul>
+    <BossBanner foes={combat.foes} round={combat.round} role={role}/>
+    <FoeCards foes={combat.foes} marks={marks}/>
     <p className="hint" role="status">{combat.waitingForConnection ? '等待離線的參戰者重連。'
       : locked ? '你已鎖定這回合的行動，等待其他參戰者。'
       : '你的 STA ' + character.sta + '。所有參戰者鎖定後同時結算。'}</p>
