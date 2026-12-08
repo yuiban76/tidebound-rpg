@@ -163,6 +163,11 @@ legend { padding: 0 .3rem; font-weight: 700; }
 .windows .log { flex: 1; max-height: none; min-height: 0; padding: .3rem 1rem .6rem; }
 .windows .older { margin: .4rem 1rem; }
 .empty { padding-top: 1rem; }
+.welcome { margin: .4rem 0; padding: .8rem .9rem; border: 1px solid #e2b65e88; border-left: 4px solid var(--brass); border-radius: 10px; background: #fbf6e8; }
+.welcome h3 { margin: 0 0 .3rem; font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif; font-size: 1.15rem; }
+.welcome p { margin: .25rem 0; line-height: 1.7; }
+.welcome .chips-row { margin: .35rem 0 .45rem; }
+.welcome > p:last-child { font-size: .88rem; color: var(--muted); }
 
 .entry { border-top: 0; padding: .45rem 0; }
 .entry + .entry { border-top: 1px dashed #dbe4e2; }

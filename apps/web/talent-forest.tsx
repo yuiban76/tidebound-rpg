@@ -20,6 +20,27 @@ const bounds = { x: Math.min(...xs) - margin, y: Math.min(...ys) - margin, w: Ma
 const edges: [string, string][] = []
 for (const node of talentList) for (const other of node.links) if (node.id < other) edges.push([node.id, other])
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
+/**
+ * Which node a point on the chart is on, counting a margin around each so small ones are easy to tap. A grid of cells
+ * finds the few nearby nodes, so the chart needs no invisible hit circle per node (a thousand fewer elements to draw).
+ */
+const reach = 14
+const cell = 80
+const cells = new Map<string, TalentNode[]>()
+for (const node of talentList) {
+  const key = Math.floor(node.x / cell) + ',' + Math.floor(node.y / cell)
+  cells.set(key, [...cells.get(key) ?? [], node])
+}
+function nodeNear(x: number, y: number): TalentNode | undefined {
+  let best: TalentNode | undefined
+  let bestDistance = Infinity
+  const [cx, cy] = [Math.floor(x / cell), Math.floor(y / cell)]
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const node of cells.get((cx + i) + ',' + (cy + j)) ?? []) {
+    const distance = Math.hypot(node.x - x, node.y - y)
+    if (distance <= radius[node.kind] + reach && distance < bestDistance) { best = node; bestDistance = distance }
+  }
+  return best
+}
 const polar = (r: number, deg: number) => [Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.PI / 180) * r] as const
 const groupById = new Map(talentGroups.map(group => [group.id, group]))
 /** How a link is drawn: along the orbit when both ends sit on the same cluster's orbit (as on Path of Exile's tree), else straight. */
@@ -90,7 +111,6 @@ const Nodes = memo(function Nodes({ states, matches, fresh }: { states: Map<stri
         data-fresh={delay !== undefined || undefined} className="tf-node" transform={`translate(${node.x} ${node.y})`}
         style={{ '--c': regionInfo[node.region].colour, '--d': (delay ?? 0) + 'ms' } as CSSProperties}>
         <g className="tf-in">
-          <circle r={r + 14} className="tf-hit"/>
           {node.kind === 'minor' && <circle r={r} className="tf-body"/>}
           {node.kind === 'notable' && <><circle r={r + 4} className="tf-frame"/><circle r={r} className="tf-body"/><text className="tf-glyph" dy=".36em">{glyph(node)}</text></>}
           {node.kind === 'keystone' && <><rect x={-r - 4} y={-r - 4} width={(r + 4) * 2} height={(r + 4) * 2} rx="4" transform="rotate(45)" className="tf-frame"/>
@@ -134,7 +154,8 @@ export function TalentForestDialog({ c, send, locked, lockReason, onClose }: {
 
   const stamp = [c.level, c.profession, c.fruit ?? '', c.haki?.trained ? 1 : 0, c.haki?.conqueror ? 1 : 0, c.weapon, ...c.talents].join(',')
   const { owned, left, states } = useMemo(() => statesFor(c), [stamp])
-  const earned = talentPointsEarned(c.level)
+  // Points from levels, plus the extra ones (a human's, and the attribute and skill points of old saves).
+  const earned = talentPointsEarned(c.level) + (c.extraTalents ?? 0)
   const matches = useMemo(() => {
     const q = query.trim()
     if (!q) return null
@@ -216,14 +237,23 @@ export function TalentForestDialog({ c, send, locked, lockReason, onClose }: {
     return () => element.removeEventListener('wheel', wheel)
   })
 
+  /** The node under a point on the screen. */
+  const nodeAt = (x: number, y: number) => {
+    const matrix = svg.current?.getScreenCTM()
+    if (!matrix) return undefined
+    const p = new DOMPoint(x, y).matrixTransform(matrix.inverse())
+    return nodeNear(p.x, p.y)?.id
+  }
   const down = (event: ReactPointerEvent) => {
     if (!pointers.current.size) dragged.current = 0
+    // The flowing edges and breathing nodes hold still while the chart moves, so a phone only redraws for the drag.
+    svg.current?.setAttribute('data-moving', '')
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
   }
   const move = (event: ReactPointerEvent) => {
     const last = pointers.current.get(event.pointerId)
     if (!last) {
-      if (event.pointerType === 'mouse') setHover(((event.target as Element).closest('[data-id]') as SVGElement | null)?.dataset.id ?? null)
+      if (event.pointerType === 'mouse') setHover(nodeAt(event.clientX, event.clientY) ?? null)
       return
     }
     const now = { x: event.clientX, y: event.clientY }
@@ -237,10 +267,13 @@ export function TalentForestDialog({ c, send, locked, lockReason, onClose }: {
       if (b && a) zoom(b / a, (now.x + other.x) / 2 - box.left, (now.y + other.y) / 2 - box.top)
     } else setFrame(f => f && fit({ ...f, x: f.x - (now.x - last.x) * f.unit, y: f.y - (now.y - last.y) * f.unit }))
   }
-  const up = (event: ReactPointerEvent) => { pointers.current.delete(event.pointerId) }
+  const up = (event: ReactPointerEvent) => {
+    pointers.current.delete(event.pointerId)
+    if (!pointers.current.size) svg.current?.removeAttribute('data-moving')
+  }
   const pick = (event: ReactMouseEvent) => {
     if (dragged.current > 6) return
-    const id = ((event.target as Element).closest('[data-id]') as SVGElement | null)?.dataset.id
+    const id = nodeAt(event.clientX, event.clientY)
     setError('')
     setConfirmReset(false)
     setSelected(id ?? null)
@@ -401,6 +434,7 @@ export function TalentForestDialog({ c, send, locked, lockReason, onClose }: {
             {n.kind !== 'minor' && Array.from({ length: n.kind === 'keystone' ? 12 : 8 }, (_, i) => { const [x, y] = polar(radius[n.kind] + 30, i * (n.kind === 'keystone' ? 30 : 45)); return <line key={i} x1="0" y1="0" x2={x} y2={y} className="tf-spark"/> })}
           </g> })}
           {fading.map(id => { const n = talentNodes.get(id)!; return <circle key={'f' + id} cx={n.x} cy={n.y} r={radius[n.kind] + 6} className="tf-fade" aria-hidden="true"/> })}
+          {tip && <circle cx={tip.x} cy={tip.y} r={radius[tip.kind] + 6} className="tf-hover" aria-hidden="true"/>}
           {at && <circle key={selected! + shake} cx={at.x} cy={at.y} r={radius[at.kind] + 10} className="tf-picked" data-shake={shake > 0 || undefined} aria-hidden="true"/>}
         </svg>
         {tip && size.w > 0 && <div className="tf-tip" style={screen(tip.x, tip.y)} aria-hidden="true">

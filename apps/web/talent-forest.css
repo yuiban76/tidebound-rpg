@@ -57,7 +57,9 @@
 .tf-node { cursor: pointer; }
 .tf-in { transition: transform .16s cubic-bezier(.3, 1.6, .5, 1); }
 .tf-node:hover .tf-in { transform: scale(1.18); }
-.tf-hit { fill: transparent; }
+/* The node the mouse is near (a margin around each counts), ringed since the node itself may not be under the pointer. */
+.tf-view svg[data-moving] .tf-edge, .tf-view svg[data-moving] .tf-body { animation-play-state: paused; }
+.tf-hover { fill: none; stroke: #fff; stroke-opacity: .75; stroke-width: 2.5; pointer-events: none; }
 .tf-body { fill: #10283a; stroke: var(--c); stroke-width: 2.5; transition: fill .25s, stroke .25s; }
 .tf-frame { fill: #0a1a27; stroke: var(--c); stroke-width: 2; stroke-opacity: .7; }
 [data-kind='keystone'] > .tf-in > .tf-frame { stroke-width: 3; stroke-opacity: .9; }

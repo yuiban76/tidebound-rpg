@@ -66,6 +66,9 @@
   color: #fbf1d6; background: #15303ae8; border: 1px solid #e2b65e88; box-shadow: 0 6px 18px #0006; animation: mo-toast 2.6s ease-out both; }
 .moment-toasts p span { color: #ffd65a; }
 .moment-toasts p[data-icon='forge'] { border-color: #ffd65a; }
+.moment-toasts p[data-icon='team'] { border-color: #8fd0ff; }
+.moment-toasts p[data-icon='win'] { border-color: #ffd65a; background: #3a2a10ee; }
+.moment-toasts p[data-icon='team'] span { color: #8fd0ff; }
 @media (max-width: 560px) { .moment-toasts { right: .6rem; left: .6rem; bottom: auto; top: .6rem; align-items: center; } }
 
 /* The status bar: rising numbers, a flashing HP bar, and the XP bar. */

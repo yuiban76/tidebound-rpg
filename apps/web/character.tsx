@@ -107,7 +107,7 @@ export function CharacterPanel({ view, world, player, suggest, send, post, pause
 function TalentCard({ c, onOpen }: { c: Character, onOpen: () => void }) {
   const left = talentPointsLeft(c)
   const named = [...ownedTalents(c)].map(id => talentNodes.get(id)!).filter(n => n && (n.kind === 'notable' || n.kind === 'keystone'))
-  return <Card title="天賦林" meta={left > 0 ? <Pill tone="gold">可用 {left} 點</Pill> : '已用 ' + (talentPointsEarned(c.level) - left) + ' 點'}>
+  return <Card title="天賦林" meta={left > 0 ? <Pill tone="gold">可用 {left} 點</Pill> : '已用 ' + (talentPointsEarned(c.level) + (c.extraTalents ?? 0) - left) + ' 點'}>
     <TalentPreview c={c} onOpen={onOpen}/>
     <p className="hint">每升 1 級得 {talentsPerLevel} 點天賦點。從職業的起點往外長：只能學連到已學會天賦的節點，終極天賦每片海域只能拿一個。</p>
     {named.length > 0 && <ul className="talent-chips">{named.map(n => <li key={n.id} data-kind={n.kind} style={{ '--c': regionInfo[n.region].colour } as CSSProperties} title={n.text}>{n.name}</li>)}</ul>}

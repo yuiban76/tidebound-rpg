@@ -101,7 +101,7 @@ export function Toasts({ list, onGone }: { list: Toast[], onGone: (id: number) =
     return () => clearTimeout(timer)
   }, [list])
   return <div className="moment-toasts" role="status" aria-live="polite">{list.slice(0, 4).map(t =>
-    <p key={t.id} data-icon={t.icon}><span aria-hidden="true">{t.icon === 'item' ? '✦' : t.icon === 'forge' ? '⚒' : '💨'}</span>{t.text}</p>)}</div>
+    <p key={t.id} data-icon={t.icon}><span aria-hidden="true">{t.icon === 'item' ? '✦' : t.icon === 'forge' ? '⚒' : t.icon === 'team' ? '★' : t.icon === 'win' ? '⚔' : '💨'}</span>{t.text}</p>)}</div>
 }
 
 const lasts: Record<Moment['kind'], number> = { victory: 3400, defeat: 2800, level: 4600, bounty: 5600, join: 4200, island: 3600, sea: 4200, chapter: 4200 }

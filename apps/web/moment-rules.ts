@@ -20,13 +20,15 @@ export type Moment =
   | { kind: 'island', island: IslandId }
   | { kind: 'sea', sea: Sea }
   | { kind: 'chapter', island: IslandId, ending: string }
-export type Notice = { text: string, icon: 'item' | 'forge' | 'flee' }
+export type Notice = { text: string, icon: 'item' | 'forge' | 'flee' | 'team' | 'win' }
 
 /** What the comparison looks at. */
 export type Snapshot = {
   name: string, level: number, xp: number, money: number, bounty: number, hp: number, maxHp: number, maxSta: number,
   inventory: Record<string, number>, gear: NonNullable<Character['gear']>, mates: NpcId[], island: IslandId, frontier: Sea,
   endings: Record<string, string>, fighting: boolean, seq: number,
+  /** The other players' levels and bounties, by name, so the party hears when one of them grows. */
+  team: Record<string, { level: number, bounty: number }>,
 }
 type Seen = Pick<World, 'members' | 'frontier' | 'mode' | 'minute' | 'companions' | 'chapters'> & { combat?: { participants: string[] } }
 
@@ -39,6 +41,8 @@ export function snapshot(world: Seen, player: string, seq: number): Snapshot | u
     mates: world.mode === 'strawhat' ? crewWithLuffy(world) : companionIds(world),
     endings: Object.fromEntries(Object.entries(world.chapters ?? {}).map(([id, state]) => [id, state?.ending ?? ''])),
     fighting: !!world.combat?.participants.includes(player), seq,
+    team: Object.fromEntries(world.members.filter(m => m.id !== player && m.character && !m.pendingJoin)
+      .map(m => [m.character!.name, { level: m.character!.level, bounty: m.character!.bounty }])),
   }
 }
 
@@ -79,7 +83,11 @@ export function compare(before: Snapshot, now: Snapshot, said: string): Change {
   const struck = said.split('\n').some(line => line.startsWith(now.name + '向') || line.startsWith(now.name + '對'))
   const fightEnded = !now.fighting && (before.fighting || (struck && /戰鬥結束/.test(said)))
   if (fightEnded) {
-    if (/戰鬥結束/.test(said) && now.hp > 0) moments.push({ kind: 'victory', xp, money: Math.max(0, money), items })
+    // A fight worth a card: one that paid a fifth of a level or more, or dropped something. Everyday brawls get a line.
+    const big = items.length > 0 || xp >= xpToNext(before.level) * .2
+    if (/戰鬥結束/.test(said) && now.hp > 0 && big) moments.push({ kind: 'victory', xp, money: Math.max(0, money), items })
+    else if (/戰鬥結束/.test(said) && now.hp > 0)
+      notices.push({ text: '勝利！' + [xp > 0 && '經驗 +' + xp, money > 0 && '貝里 +' + money.toLocaleString('en-US')].filter(Boolean).join('、'), icon: 'win' })
     else if (now.hp <= 0) moments.push({ kind: 'defeat' })
     else if (/脫離/.test(said)) notices.push({ text: '脫離了戰鬥', icon: 'flee' })
   }
@@ -95,6 +103,14 @@ export function compare(before: Snapshot, now: Snapshot, said: string): Change {
   if (!moments.some(m => m.kind === 'victory')) notices.push(...items.slice(0, 4).map(([item, n]) => ({ text: '獲得 ' + item + (n > 1 ? ' ×' + n : ''), icon: 'item' as const })))
   for (const [kind, tier] of Object.entries(now.gear) as [keyof Snapshot['gear'], number][])
     if (tier > (before.gear[kind] ?? 0)) notices.push({ text: '武器升級：' + forgedLabel(kind, tier, plainWeapon(kind)), icon: 'forge' })
+
+  // Teammates growing: a line each, not a card (their own screen celebrates it).
+  for (const [name, mate] of Object.entries(now.team)) {
+    const was = before.team[name]
+    if (!was) continue
+    if (mate.level > was.level) notices.push({ text: name + ' 升到 ' + mate.level + ' 級！', icon: 'team' })
+    if (mate.bounty > was.bounty) notices.push({ text: name + ' 的懸賞金提高到 ' + mate.bounty.toLocaleString('en-US') + ' 貝里', icon: 'team' })
+  }
 
   // A level raises HP with the cap, which is no healing to flash about.
   const levelled = now.level > before.level

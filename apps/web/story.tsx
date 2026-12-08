@@ -54,8 +54,9 @@ const sideTabs: [Side, string][] = [['map', '地圖'], ['me', '角色'], ['bag',
 /** Entry kinds the storyteller can read. */
 const readable = new Set(['narrative', 'world', 'result'])
 
-function Log({ entries, names, draft, speaking, onPlay }: {
+function Log({ entries, names, draft, speaking, onPlay, empty }: {
   entries: Entry[], names: Record<string, string>, draft?: string, /** The entry being read aloud, and how to hear one again. */ speaking?: number, onPlay?: (entry: Entry) => void,
+  /** What an empty window shows instead of 「這裡還沒有紀錄」. */ empty?: ReactNode,
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const latest = entries.at(-1)?.seq
@@ -64,7 +65,7 @@ function Log({ entries, names, draft, speaking, onPlay }: {
     if (box) box.scrollTop = box.scrollHeight
   }, [latest, draft])
   return <div className="log" ref={ref} role="log" aria-live="polite">
-    {!entries.length && <p className="hint empty">這裡還沒有紀錄。</p>}
+    {!entries.length && (empty ?? <p className="hint empty">這裡還沒有紀錄。</p>)}
     {entries.map(entry => <article key={entry.seq} className={'entry entry-' + entry.type + (speaking === entry.seq ? ' entry-speaking' : '')}>
       <header>
         <span>{entry.actor && (entry.type === 'input' || entry.type === 'chat') && <MemberAvatar id={entry.actor} name={names[entry.actor] ?? '？'} size="tiny"/>}{entry.type === 'input' ? (entry.actor ? names[entry.actor] ?? '玩家' : '') + ' ▸' : entryTag[entry.type] ?? ''}</span>
@@ -78,6 +79,16 @@ function Log({ entries, names, draft, speaking, onPlay }: {
       <p>{draft}</p>
     </article>}
   </div>
+}
+
+/** A player's own window before their first action: what to do, and a few first steps to click. */
+function Welcome({ steps, strawHat, onPick }: { steps: string[], strawHat: boolean, onPick: (text: string) => void }) {
+  return <section className="welcome" aria-label="怎麼開始">
+    <h3>{strawHat ? '草帽一夥的冒險開始了' : '冒險開始了'}</h3>
+    <p className="hint">點一個試試，或在下方用自己的話寫想做的事：</p>
+    <div className="chips-row">{steps.map(text => <button key={text} type="button" className="chip" onClick={() => onPick(text)}>{text}</button>)}</div>
+    <p>例如「去酒吧找瑪琪諾聊聊」「四處找架打」。AI 會理解你的意思，擲骰和結果由規則決定。地圖、角色、背包和船團在分頁裡，點地圖上的地點也能帶入指令。</p>
+  </section>
 }
 
 /** A labelled bar for HP / STA in the status strip; `flash` shakes it red for a hit or glows it green for healing. */
@@ -175,6 +186,8 @@ export function Story({ view, send, history, connected, gap, review }: {
   const combat = world.combat?.participants.includes(player) ? world.combat : undefined
   const askedForDirections = entries.findLast(entry => entry.actor === player)?.type === 'guide'
   const suggestions = askedForDirections ? guideFor(world, me).suggestions : []
+  // The first steps offered to someone who has not acted yet: what is here, then finding a fight, then asking.
+  const firstSteps = [...new Set([...guideFor(world, me).suggestions.slice(0, 4), '四處找架打', '我能去哪裡？'])].slice(0, 6)
   const disabled = !connected || sending ||
     (!chat && !sceneQuestion(draft) && (!!rolling || !!current || paused || !!combat?.locked.includes(player)))
   const names = Object.fromEntries(crew.map(m => [m.id, m.character!.name]))
@@ -329,7 +342,8 @@ export function Story({ view, send, history, connected, gap, review }: {
           {crew.map(member => <section key={member.id} className={'window personal' + (windowId === member.id ? '' : ' window-hidden')}
             aria-label={member.character!.name + '的視窗'}>
             <h2 className="sr-only">{member.character!.name}{member.id === player ? '（你）' : member.connected ? '' : '・離線'}</h2>
-            <Log entries={windowEntries(member.id)} names={names} speaking={voice.now?.seq} onPlay={voice.settings.on ? voice.replay : undefined} draft={rolling ? undefined : view.pending.find(job => job.actor === member.id)?.draft}/>
+            <Log entries={windowEntries(member.id)} names={names} speaking={voice.now?.seq} onPlay={voice.settings.on ? voice.replay : undefined} draft={rolling ? undefined : view.pending.find(job => job.actor === member.id)?.draft}
+              empty={member.id === player && !current ? <Welcome steps={firstSteps} strawHat={world.mode === 'strawhat'} onPick={suggest}/> : undefined}/>
           </section>)}
           {connected && hasMore && entries.length >= 60 && <button className="light older" onClick={async () => {
             try {

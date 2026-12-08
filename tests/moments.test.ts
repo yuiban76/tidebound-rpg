@@ -32,13 +32,25 @@ test('打贏：一張勝利卡列出經驗、貝里和戰利品，戰利品不�
   assert.equal(change.money, 36_000)
 })
 
-test('一擊就打完的架（開打和結束在同一個行動）也有勝利卡；別人打完的架沒有', () => {
+test('一擊就打完的架（開打和結束在同一個行動）也算；別人打完的架沒有', () => {
   const { w, c } = world()
   const before = look(w)
-  c.xp += 2
+  c.xp += 30
   const fight = said('阿浪向村長（平民）出手了！', '第 1 回合', '阿浪對村長使出攻擊，D20 18，合計 25／11，傷害 150。村長 HP 0／130。', '村長倒下了。', '戰鬥結束。')
   assert.equal(compare(before, look(w), fight).moments[0]?.kind, 'victory')
   assert.deepEqual(compare(before, look(w), fight.replaceAll('阿浪', '小川')).moments, [])
+})
+
+test('隨手一架（經驗不到一級的兩成、沒掉東西）不蓋滿畫面，只跳一行勝利通知', () => {
+  const { w, c } = world()
+  w.combat = { round: 1, place: c.place, participants: ['host'], foes: [], choices: {} }
+  const before = look(w)
+  delete w.combat
+  c.xp += 5
+  c.money += 600
+  const change = compare(before, look(w), '戰鬥結束。')
+  assert.deepEqual(change.moments, [])
+  assert.deepEqual(change.notices, [{ text: '勝利！經驗 +5、貝里 +600', icon: 'win' }])
 })
 
 test('打輸是戰敗卡；逃走只跳一則通知', () => {
@@ -118,6 +130,18 @@ test('小事：買東西跳通知與道具音效，花錢、拿錢、拿經驗�
   before = look(w)
   c.money += 6_000
   assert.equal(compare(before, look(w), '').sound, 'gain')
+})
+
+test('隊友升級或懸賞金提高：只跳一則通知，不打斷自己的畫面', () => {
+  const { w } = world()
+  w.members.push({ id: 'p2', host: false, ready: true, agree: true, approved: true, character: makeCharacter(character('小川')) })
+  const before = look(w)
+  const mate = w.members[1].character!
+  mate.level = 4
+  mate.bounty = 8_000_000
+  const change = compare(before, look(w), '')
+  assert.deepEqual(change.moments, [])
+  assert.deepEqual(change.notices.map(n => n.text), ['小川 升到 4 級！', '小川 的懸賞金提高到 8,000,000 貝里'])
 })
 
 test('戰鬥外受傷會閃紅；休息回血會發綠光', () => {

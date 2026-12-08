@@ -154,7 +154,9 @@ test('單人須先實際生成回覆才能開房，開局後可執行 D20、問�
   await expect(page.locator('.entry-world').first()).toContainText('魯夫')
   await expect(page.locator('.personal')).toHaveCount(1)
   await expect(page.locator('.action-suggestions')).toContainText('你在風車村廣場。')
-  await expect(page.getByRole('button', { name: '前往風車村港口' })).toHaveCount(0)
+  // Before the first action the window offers a few first steps; the bar under the input stays quiet until asked.
+  await expect(page.locator('.welcome')).toContainText('冒險開始了')
+  await expect(page.locator('.action-suggestions').getByRole('button', { name: '前往風車村港口' })).toHaveCount(0)
   await page.getByLabel('輸入行動或聊天').fill('我在哪裡？')
   await page.getByRole('button', { name: '送出行動' }).click()
   await expect(page.locator('.entry-location')).toContainText('你在風車村廣場。')
