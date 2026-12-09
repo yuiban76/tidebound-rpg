@@ -1,55 +1,24 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { locations } from '../../packages/shared/protocol.ts'
 import type { IslandId, LocationId, SailingPace } from '../../packages/shared/protocol.ts'
 import { routeBetween } from '../../packages/world/explore.ts'
 import { islandAt, islands } from '../../packages/world/sea.ts'
-import { party, paths, walkMinutes } from '../../packages/world/village.ts'
+import { party, walkMinutes } from '../../packages/world/village.ts'
 import { chartIslands, coastline, seeded } from '../../packages/world/seachart.ts'
 import type { Biome } from '../../packages/world/seachart.ts'
-import { canonIslands } from '../../packages/world/canon.ts'
-import { addedSites, islandLayouts } from '../../packages/world/sites.ts'
+import { distance, points, roads, shortNames } from './map-layout.ts'
 import { biomes } from './island-art.tsx'
 import { SeaChartDialog, SeaPreview } from './sea-chart.tsx'
+import { Island3d, useMap3d } from './island3d.tsx'
+import type { Spots } from './map3d.ts'
 import { MemberAvatar, usePortraits } from './portrait.tsx'
 import { Card } from './side.tsx'
 import type { View } from './network.ts'
 import './world-map.css'
 
-// Canon islands without a sites.ts layout share one: port bottom-left, then the middle and the far corner.
-const canonLayout: [number, number][] = [[20, 74], [50, 46], [80, 20]]
-const canonPoints = Object.fromEntries(Object.values(canonIslands).flatMap(island =>
-  island.places.map(([id], index) => [id, canonLayout[index]]))) as Record<string, [number, number]>
-const layoutPoints = Object.assign({}, ...Object.values(islandLayouts).map(layout => layout!.at)) as Record<string, [number, number]>
-const canonShort = Object.fromEntries([...Object.values(canonIslands).flatMap(island => island.places), ...addedSites]
-  .map(([id, short]) => [id, short])) as Record<string, string>
-
-const points = {
-  ...canonPoints,
-  square: [49, 54], tavern: [18, 73], dock: [81, 78], road: [74, 36], hill: [50, 14], goa: [18, 26],
-  shellsPort: [20, 74], shellsTown: [50, 50], marineBase: [78, 20],
-  orangePort: [20, 74], orangeStreet: [50, 44], petShop: [80, 66],
-  ...layoutPoints,
-} as Record<LocationId, [number, number]>
-const shortNames = {
-  ...canonShort,
-  square: '廣場', tavern: '酒吧', dock: '港口', road: '小路', hill: '科爾波山', goa: '哥亞',
-  shellsPort: '港口', shellsTown: '大街', marineBase: '海軍基地',
-  orangePort: '港口', orangeStreet: '大街', petShop: '寵物店',
-} as Record<LocationId, string>
 /** Stops on the way, kept short so a label never grows wider than its neighbours. */
 const via = (stops: LocationId[]) => stops.length > 1 ? '經 ' + stops.length + ' 處' : '經' + shortNames[stops[0]]
-const sites = Object.keys(points) as LocationId[]
-const roads = sites.flatMap((from, index) => paths[from].filter(to => sites.indexOf(to) > index)
-  .map(to => [from, to] as const))
-
-/** How far a point lies from a straight path. */
-function distance([x, y]: number[], [x1, y1]: number[], [x2, y2]: number[]) {
-  const length = (x2 - x1) ** 2 + (y2 - y1) ** 2
-  const t = length ? Math.min(1, Math.max(0, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / length)) : 0
-  return Math.hypot(x - x1 - t * (x2 - x1), y - y1 - t * (y2 - y1))
-}
-
 const tree = <><path d="M0 6V0" fill="none" strokeWidth="2"/><circle cy="-4" r="6" fill="#7fa65c"/></>
 const roof = <><path d="M-6 5V-2H6V5Z" fill="#f6efdc"/><path d="M-8 -2L0 -8L8 -2Z" fill="#b87155"/></>
 const sceneryFor: Record<Biome, ReactNode> = {
@@ -157,6 +126,14 @@ export function IslandMap({ onTravel, ...props }: MapProps & { onTravel: (place:
   const fighting = world.combat?.participants.includes(player)
   const moving = character.hp > 0 && !fighting
   const hillClosed = world.combat?.place === 'hill'
+  // The 3D island takes over once it has drawn and said where the names go; until then, or without WebGL, the flat one.
+  const chart = useRef<HTMLDivElement>(null)
+  const in3d = useMap3d()
+  const [broken, setBroken] = useState(false)
+  const [spots, setSpots] = useState<Spots>()
+  const solid = in3d && !broken
+  useEffect(() => setSpots(undefined), [island, solid])
+  const shown = solid ? spots : undefined
 
   return <section className="card world-map" aria-label="島上地圖">
     <header className="card-head">
@@ -164,11 +141,13 @@ export function IslandMap({ onTravel, ...props }: MapProps & { onTravel: (place:
       <button type="button" className="light slim" onClick={show}>世界地圖</button>
     </header>
     {dialog}
-    <div className="map-chart" data-biome={chartIslands[island].biome} data-dense={islands[island].places.length > 5 || undefined} aria-label={islands[island].name + '步行地圖'}>
-      <Ground island={island} current={current} moving={moving} hillClosed={hillClosed}/>
+    <div ref={chart} className="map-chart" data-biome={chartIslands[island].biome} data-dense={islands[island].places.length > 5 || undefined} data-3d={shown ? '' : undefined} data-solid={solid || undefined} aria-label={islands[island].name + '步行地圖'}>
+      {!shown && <Ground island={island} current={current} moving={moving} hillClosed={hillClosed}/>}
+      {solid && <Island3d key={island} island={island} view={{ current, moving, hillClosed }} grip={chart} onSpots={setSpots} onFail={() => setBroken(true)}/>}
       <ul className="map-sites" aria-label={islands[island].name + '的地點'}>
         {islands[island].places.map(place => {
           const [x, y] = points[place]
+          const spot = shown?.places[place]
           const route = moving ? routeBetween(current, place, hillClosed) : []
           const here = place === current
           const reachable = route.length > 1
@@ -182,15 +161,16 @@ export function IslandMap({ onTravel, ...props }: MapProps & { onTravel: (place:
             <span className="map-site-status">{state}</span>
             {faces.length > 0 && <span className="map-faces" aria-hidden="true">{faces.map(member => <MemberAvatar key={member.id} id={member.id} name={member.character!.name} size="tiny"/>)}</span>}
           </>
-          return <li key={place} className="map-site-position" style={{ left: x + '%', top: y + '%' }}>
+          return <li key={place} className="map-site-position" data-place={place} style={spot ? { left: spot[0], top: spot[1] } : { left: x + '%', top: y + '%' }}>
             {reachable
               ? <button type="button" className="map-site" aria-label={label} onClick={() => onTravel(place)}>{contents}</button>
               : <span className={'map-site ' + (here ? 'map-site-current' : 'map-site-closed')} aria-current={here ? 'location' : undefined}>{contents}</span>}
           </li>
         })}
       </ul>
+      {shown?.minutes.map(walk => <span key={walk.key} className="map-minutes-3d" style={{ left: walk.x, top: walk.y }} aria-hidden="true">{walk.text}</span>)}
     </div>
-    <p className="hint">{moving ? '點地點，把移動指令帶入行動欄。'
+    <p className="hint">{moving ? shown ? '點地點，把移動指令帶入行動欄；左右拖曳可以轉動小島。' : '點地點，把移動指令帶入行動欄。'
       : fighting ? '戰鬥中暫時無法步行。' : '倒下時需要同伴協助。'}</p>
     {teammates.length > 0 && <div className="map-party">
       <h4>隊友位置</h4>

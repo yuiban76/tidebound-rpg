@@ -27,6 +27,20 @@
 .map-party li { display: flex; align-items: center; gap: .5rem; }
 .map-party li strong, .map-party li small { display: block; line-height: 1.35; }
 .map-party li small { color: var(--muted); font-size: .8rem; }
+/* The 3D island (island3d.tsx): the names float just above their places, each on a short stem. */
+.map-3d { position: absolute; inset: 0; }
+/* The 3D island looks down at a slant, so it wants a wider, shorter box than the flat map. */
+.map-chart[data-solid] { height: auto; aspect-ratio: 5 / 4; max-height: 27rem; }
+.map-chart[data-solid][data-dense] { aspect-ratio: 1; }
+.map-3d canvas { display: block; width: 100%; height: 100%; animation: map-3d-in .45s ease-out; }
+.map-chart[data-3d] { touch-action: pan-y; cursor: grab; user-select: none; }
+.map-chart[data-3d]:active { cursor: grabbing; }
+.map-chart[data-3d] .map-site-position { transform: translate(-50%, calc(-100% - 7px)); }
+.map-chart[data-3d] .map-site-position::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 2px; height: 7px; margin-left: -1px; background: #7a5a2a; }
+.map-chart[data-3d] .map-site { min-height: 38px; padding-block: .2rem; box-shadow: 0 3px 8px #0b1a1f55; }
+.map-minutes-3d { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font-size: 12px; font-weight: 700; color: #6d3414; text-shadow: 0 0 3px #fff8e2, 0 0 3px #fff8e2, 0 0 2px #fff8e2; }
+@keyframes map-3d-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .map-3d canvas { animation: none; } }
 @media (max-width: 560px) {
   .map-site { font-size: .83rem; padding-inline: .34rem; }
   .map-site-status { font-size: .71rem; }
