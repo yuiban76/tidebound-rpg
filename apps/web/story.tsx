@@ -26,6 +26,7 @@ import { CaptainPanel } from './captain.tsx'
 import { crewWithLuffy } from '../../packages/world/strawhat.ts'
 import { ShipPanel } from './ship.tsx'
 import { DiceTray } from './dice.tsx'
+import { loadDice3d, setWants3d, wants3d } from './dice3d.ts'
 import { FightTray } from './fight-tray.tsx'
 import type { Vital } from './fight-tray.tsx'
 import { lineUp, pickStrikes, strikesIn, watches } from '../../packages/world/strikes.ts'
@@ -117,6 +118,9 @@ export function Story({ view, send, history, connected, gap, review }: {
   // Dice: a result with rolls in it waits for its animation. Until the dice lie still the page keeps showing the
   // world as it was, so neither the log nor an HP bar gives the outcome away.
   const [diceOn, setDiceOn] = useState(() => { try { return localStorage.getItem('tide-dice') !== 'off' } catch { return true } })
+  // The 3D dice load in the background so the first roll is usually ready for them (dice3d.ts).
+  const [dice3dOn, setDice3dOn] = useState(wants3d)
+  useEffect(() => { if (diceOn && dice3dOn) void loadDice3d() }, [diceOn, dice3dOn])
   const [attackOn, setAttackOn] = useState(() => { try { return localStorage.getItem('tide-attacks') !== 'off' } catch { return true } })
   const [rolled, setRolled] = useState(() => view.entries.at(-1)?.seq ?? 0)
   const attackers = party(view.world).map(m => m.character!)
@@ -394,6 +398,10 @@ export function Story({ view, send, history, connected, gap, review }: {
                 setRolled(view.entries.at(-1)?.seq ?? 0)
                 try { localStorage.setItem('tide-dice', e.target.checked ? 'on' : 'off') } catch { /* The choice just lasts for this visit. */ }
               }}/> 骰子動畫</label>
+              <label className="check"><input type="checkbox" checked={dice3dOn} disabled={!diceOn} onChange={e => {
+                setDice3dOn(e.target.checked)
+                setWants3d(e.target.checked)
+              }}/> 3D 骰子</label>
               <label className="check"><input type="checkbox" checked={attackOn} onChange={e => {
                 setAttackOn(e.target.checked)
                 setRolled(view.entries.at(-1)?.seq ?? 0)

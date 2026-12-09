@@ -45,6 +45,7 @@ async function body(req: IncomingMessage) {
 }
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.glb': 'model/gltf-binary',
 }
 
 export function makeHost(filename: string, assets: string, exportDir: string) {

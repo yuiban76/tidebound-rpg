@@ -58,5 +58,11 @@
   .fighter-dice strong { font-size: .95rem; }
   .fighter-verdict { padding: 0 .4rem; font-size: .76rem; }
   .fighter-dice small { max-width: 6rem; font-size: .66rem; }
+  /* A crowded side stands in two columns and gets the wider share of the tray. */
+  .fight-sides { gap: 1.2rem; }
+  .fight-sides[data-crowd='foe'] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .fight-sides[data-crowd='ours'] { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .fight-side[data-many] ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; align-content: center; gap: .55rem .25rem; }
+  .fight-side[data-many] .fighter-name { font-size: .78rem; }
 }
 @media (prefers-reduced-motion: reduce) { .fight-tray { animation: none; } }

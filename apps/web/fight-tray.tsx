@@ -366,10 +366,11 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
   }, [phase])
 
   const narrow = window.innerWidth <= 560
-  const crowd = Math.max(ours.length, foes.length)
-  const size = narrow ? 58 : crowd <= 2 ? 104 : 84
+  // Each side sizes its own dice: a lone fighter's die gets the room a crowd would share. On a phone a side of three or
+  // more stands in two columns and takes the wider half of the tray (fight-tray.css), so the round fits on the screen.
+  const sizeFor = (crowd: number) => narrow ? crowd <= 1 ? 100 : crowd <= 2 ? 84 : 70 : crowd <= 2 ? 140 : crowd <= 4 ? 120 : 108
   const settled = phase !== 'roll'
-  const side = (fighters: Fighter[], id: 'ours' | 'foe') => <section className="fight-side" data-side={id}>
+  const side = (fighters: Fighter[], id: 'ours' | 'foe', size = sizeFor(fighters.length)) => <section className="fight-side" data-side={id} data-many={fighters.length >= 3 || undefined}>
     <h4>{id === 'foe' ? '敵方' : '我方'}</h4>
     <ul>{fighters.map((fighter, n) => {
       const vital = vitals[fighter.name]
@@ -380,7 +381,7 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
         {showDice && fighter.rolls.length > 0 && <div className="fighter-dice">{fighter.rolls.map((roll, i) => {
           const target = roll.label.split(' → ')[1]
           return <div key={i} data-tone={settled ? toneOf(roll, id) : 'rolling'}>
-            <Die roll={roll} side={id} index={n + i} size={fighter.rolls.length > 1 ? Math.round(size * .8) : size} settled={settled} still={still}/>
+            <Die roll={roll} side={id} index={n + i} size={fighter.rolls.length > 1 ? Math.round(size * (narrow && fighters.length >= 3 ? .65 : .8)) : size} settled={settled} still={still}/>
             <strong>{settled ? roll.total === undefined ? roll.natural : roll.total + (roll.target === undefined ? '' : '／' + roll.target) : '…'}</strong>
             <span className="fighter-verdict">{settled ? verdict(roll) : '擲骰中'}</span>
             {target && <small>→ {target}</small>}
@@ -392,7 +393,7 @@ export function FightTray({ ours, foes, more, strikes, vitals, faces, showDice, 
   // The log announces the same result in words, so all of this is decoration to a screen reader.
   return <>
     <div ref={root} className="fight-tray" aria-hidden="true" onClick={() => phase === 'roll' ? setPhase('read') : done.current()}>
-      <div className="fight-sides">{side(ours, 'ours')}{side(foes, 'foe')}</div>
+      <div className="fight-sides" data-crowd={foes.length >= 3 && ours.length <= 2 ? 'foe' : ours.length >= 3 && foes.length <= 2 ? 'ours' : undefined}>{side(ours, 'ours')}{side(foes, 'foe')}</div>
       <p>{more > 0 && '另外還有 ' + more + ' 次擲骰，見紀錄 · '}點一下跳過</p>
     </div>
     {phase === 'strike' && <canvas ref={canvas} className="fight-fx" aria-hidden="true"/>}
