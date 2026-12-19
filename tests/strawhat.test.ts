@@ -218,6 +218,15 @@ test('跟魯夫出航要全隊過半同意：一個人說了只算一票，取�
   assert.equal(world.choiceVotes?.['sail:wind'], undefined, '出發後票就清掉')
 })
 
+test('草帽一夥的人不能當攻擊目標：沒說打誰也不會打到身邊的魯夫', () => {
+  const { world, member, c } = crew(1, 20)
+  assert.equal(npcPlace(world, 'luffy'), c.place, '魯夫就在旁邊')
+  assert.match(act(world, member, { kind: 'attack' }), /這裡沒有可以攻擊的對象/)
+  assert.match(act(world, member, { kind: 'attack', target: '魯夫' }), /魯夫是你們的船長，不能攻擊/)
+  assert.match(act(world, member, { kind: 'attack', target: 'luffy' }), /魯夫是你們的船長，不能攻擊/)
+  assert.equal(world.combat, undefined, '沒有開打')
+})
+
 test('草帽夥伴的 HP 會被敵人打掉：命中那行寫出剩下的 HP，我方卡片和戰鬥動畫讀得到', () => {
   const { world, member, c } = crew(1, 20)
   sailTo(world, member, 'cocoyasi')

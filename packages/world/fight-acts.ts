@@ -97,6 +97,23 @@ export function actsIn(text: string, players: Attacker[], lost?: Partial<Record<
 /** The round number the text opens with, if it says one. */
 export const roundOf = (text: string) => Number(/第 (\d+) 回合/.exec(text)?.[1]) || undefined
 
+/**
+ * Who each act involves and, where the act itself says it, on which side: a blow's striker is on its side and the one
+ * struck on the other; whoever bandages, persuades, throws water or uses Conqueror's haki is ours, and whom they aim at
+ * a foe's. A guard, smoke, running away and a boss's words do not say; the tray decides those by name.
+ */
+export function sidesOf(act: Act): { name: string, side?: 'ours' | 'foe' }[] {
+  const other = (side: Side) => side === 'ours' ? 'foe' as const : 'ours' as const
+  switch (act.kind) {
+    case 'blow': case 'counter': case 'miss': return [{ name: act.from, side: act.side }, { name: act.to, side: other(act.side) }]
+    case 'heal': return [{ name: act.from, side: 'ours' }, { name: act.to, side: 'ours' }]
+    case 'soak': case 'persuade': case 'blind': return [{ name: act.from, side: 'ours' }, { name: act.to, side: 'foe' }]
+    case 'conqueror': return [{ name: act.from, side: 'ours' }, ...[...act.felled, ...act.awed, ...act.held].map(name => ({ name, side: 'foe' as const }))]
+    case 'splash': return act.to.map(name => ({ name, side: 'foe' as const }))
+    default: return actorsOf(act).map(name => ({ name }))
+  }
+}
+
 /** Who each act involves, for the tray to know whom to show. */
 export function actorsOf(act: Act): string[] {
   switch (act.kind) {

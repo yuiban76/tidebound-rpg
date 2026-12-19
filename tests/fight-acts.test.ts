@@ -1,7 +1,9 @@
 // Reading a fight round's text into the acts the fight tray plays, misses and support included.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actsIn, pickActs, roundOf } from '../packages/world/fight-acts.ts'
+import { actsIn, pickActs, roundOf, sidesOf } from '../packages/world/fight-acts.ts'
+import { lineUp, strikesIn } from '../packages/world/strikes.ts'
+import { diceIn } from '../packages/shared/dice.ts'
 import type { Attacker } from '../packages/world/strikes.ts'
 
 const wave: Attacker = { name: '阿浪', weapon: 'sword', techniques: [{ name: '風車斬', style: 'special' }] }
@@ -64,4 +66,28 @@ test('太多事的回合：大場面和擊倒優先，落空只留幾個，順�
   assert.equal(kept[0].kind, 'conqueror')
   assert.equal(kept.at(-1)!.kind, 'blow')
   assert.ok(kept.at(-1)!.kind === 'blow' && kept.at(-1)!.kind === 'blow' && (kept.at(-1) as { ko: boolean }).ko)
+})
+
+test('草帽一夥站在我方：魯夫出招、沒打中、被打，第一回合也不會跑到敵方那邊', () => {
+  const round = [
+    '第 1 回合',
+    '阿浪對山賊使出攻擊，D20 4，合計 13／17，未命中。',
+    '【草帽一夥】魯夫使出橡膠火箭砲攻擊山賊，D20 4，合計 16／17，未命中。',
+    '【草帽一夥】索隆使出三刀流攻擊山賊，D20 17，合計 31／17，傷害 160。山賊 HP 218／378。',
+    '山賊反擊魯夫，D20 17，合計 22／16，傷害 30。魯夫 HP 1630／1660。',
+    '山賊反擊索隆，D20 2，合計 7／16，未命中。',
+  ].join('\n')
+  const acts = actsIn(round, players)
+  // Only the players are known by name, as on a fight's first round: the acts themselves say where everyone stands.
+  const known = new Set(players.map(p => p.name))
+  const actors = acts.flatMap(sidesOf).map(({ name, side }) => ({ name, side: side ?? (known.has(name) ? 'ours' as const : 'foe' as const) }))
+  const { ours, foes } = lineUp(diceIn(round), strikesIn(round, players), players.map(p => p.name), 5, actors)
+  assert.deepEqual(ours.map(one => one.name).sort(), ['索隆', '阿浪', '魯夫'].sort())
+  assert.deepEqual(foes.map(one => one.name), ['山賊'])
+})
+
+test('牌桌上已經有的人，別的動作猜的那一邊不會再多放一個', () => {
+  const round = '山賊反擊魯夫，D20 17，合計 22／16，傷害 30。'
+  const { ours, foes } = lineUp(diceIn(round), strikesIn(round, players), players.map(p => p.name), 5, [{ name: '魯夫', side: 'foe' }, { name: '騙人布', side: 'ours' }])
+  assert.deepEqual([ours.map(one => one.name), foes.map(one => one.name)], [['魯夫', '騙人布'], ['山賊']])
 })

@@ -31,7 +31,7 @@ import { setMap3d, useMap3d } from './island3d.tsx'
 import { FightTray } from './fight-tray.tsx'
 import type { Vital } from './fight-tray.tsx'
 import { lineUp, pickStrikes, strikesIn, watches } from '../../packages/world/strikes.ts'
-import { actorsOf, actsIn, pickActs, roundOf } from '../../packages/world/fight-acts.ts'
+import { actsIn, pickActs, roundOf, sidesOf } from '../../packages/world/fight-acts.ts'
 import { chartIslands } from '../../packages/world/seachart.ts'
 import { companionIds, companionMaxHp } from '../../packages/world/companions.ts'
 import { diceIn } from '../../packages/shared/dice.ts'
@@ -157,9 +157,12 @@ export function Story({ view, send, history, connected, gap, review }: {
   // Nothing left to show for it (an option was just switched off): let the result through.
   const idle = rolling && !dice.length && !strikes.length && !acts.length ? rolling.seq : 0
   useEffect(() => { if (idle) setRolled(idle) }, [idle])
-  // Who stands on our side of the tray: the players and the companions with them; everyone else in an act is a foe.
-  const ourNames = new Set([...attackers.map(c => c.name), ...companionIds(view.world).map(npc => npcs[npc]), ...(world.combat?.crew ?? []).map(mate => mate.name)])
-  const actors = acts.flatMap(actorsOf).map(name => ({ name, side: ourNames.has(name) ? 'ours' as const : 'foe' as const }))
+  // Who stands on our side of the tray: an act that says so (a blow's striker and the one struck) decides; otherwise the
+  // players, the companions with them and Luffy's crew are ours, and everyone else is a foe. On a fight's first round
+  // the world from before it has no fight yet, so the crew comes from the one after.
+  const crewNow = (world.combat ?? view.world.combat)?.crew ?? []
+  const ourNames = new Set([...attackers.map(c => c.name), ...companionIds(view.world).map(npc => npcs[npc]), ...crewNow.map(mate => mate.name)])
+  const actors = acts.flatMap(sidesOf).map(({ name, side }) => ({ name, side: side ?? (ourNames.has(name) ? 'ours' as const : 'foe' as const) }))
   const fight = dice.some(roll => roll.blow) || strikes.length > 0 || acts.length > 0 ? lineUp(dice, strikes, attackers.map(c => c.name), 5, actors) : undefined
   /** HP on the tray: what everyone had before this round, and what they have now. */
   const vitals = () => {
@@ -168,7 +171,7 @@ export function Story({ view, send, history, connected, gap, review }: {
       out[strike.to] = { hp: Math.min(strike.maxHp, strike.hp + strike.damage), max: strike.maxHp, end: out[strike.to]?.end ?? strike.hp }
     for (const foe of world.combat?.foes ?? []) out[foe.name] = { hp: foe.hp, max: foe.maxHp, end: out[foe.name]?.end ?? foe.hp }
     // The Straw Hats' HP lasts only this fight; a blow says what it left, and whoever was not hit keeps theirs.
-    for (const mate of world.combat?.crew ?? []) out[mate.name] = { hp: mate.hp, max: mate.max, end: out[mate.name]?.end ?? mate.hp }
+    for (const mate of crewNow) out[mate.name] ??= { hp: mate.hp, max: mate.max, end: mate.hp }
     for (const member of party(world)) {
       const after = attackers.find(c => c.name === member.character!.name)
       out[member.character!.name] = { hp: member.character!.hp, max: maxHP(member.character!), end: after?.hp ?? member.character!.hp }

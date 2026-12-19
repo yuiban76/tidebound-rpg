@@ -206,7 +206,8 @@ export function lineUp(rolls: DiceRoll[], strikes: Strike[], players: string[], 
     add(strike.side, strike.from)
     add(strike.side === 'ours' ? 'foe' : 'ours', strike.to)
   }
-  for (const { name, side } of extra) add(side, name)
+  // Someone already on the tray stays where the dice and blows put them: an act's guess never adds them to the other side.
+  for (const { name, side } of extra) if (!sides.ours.has(name) && !sides.foe.has(name)) add(side, name)
   const busy = new Set([...strikes.flatMap(strike => [strike.from, strike.to]), ...extra.map(one => one.name)])
   let more = 0
   const pick = (side: 'ours' | 'foe'): Fighter[] => {

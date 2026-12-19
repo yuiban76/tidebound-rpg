@@ -4,7 +4,7 @@ import { settleChapterFight } from './chapters.ts'
 import { banterLines, requestOnHunt } from './storyteller.ts'
 import { artNamed } from '../world/mastery.ts'
 import { strawHatAllies } from './strawhat.ts'
-import { isStrawHat, luffyFight } from '../world/strawhat.ts'
+import { crewJoined, isStrawHat, luffyFight } from '../world/strawhat.ts'
 import { reunionMinute } from '../world/newworld.ts'
 import { bountyNews, payReward, settleBoard } from './sea-life.ts'
 import { phasesOf } from '../world/phases-boss.ts'
@@ -110,13 +110,19 @@ function findFoe(combat: Combat, target?: string) {
   return alive.find(foe => foe.name === target) ?? alive.find(foe => foe.name.includes(target) || target.includes(foe.name))
 }
 
+/** Luffy or one of his crew, in the Straw Hat mode: on the players' side, never a foe. */
+const ownCrew = (world: World, npc: NpcId) => isStrawHat(world) && (npc === 'luffy' || crewJoined(world).includes(npc))
+
 /** A named NPC on the actor's spot who can be attacked right now. */
 function npcTarget(world: World, c: Character, target?: string): NpcId | string {
   // The AI classifier sometimes names the target by its code ("usopp") instead of 「騙人布」.
   if (target && Object.hasOwn(npcs, target)) target = npcs[target as NpcId]
   const mate = target ? companionByName(world, target) : undefined
   if (mate && npcPlace(world, mate) === c.place) return npcs[mate] + '是你的夥伴，不能攻擊。'
-  const here = npcsAt(world, c.place).filter(npc => !isDown(world, npc) && !isCompanion(world, npc))
+  // Straw Hat mode: the players sail with Luffy, so neither he nor anyone of his crew is someone to attack.
+  const named = target ? (Object.keys(npcs) as NpcId[]).find(npc => npcs[npc] === target) : undefined
+  if (named && ownCrew(world, named)) return npcs[named] + (named === 'luffy' ? '是你們的船長' : '是草帽一夥的夥伴') + '，不能攻擊。'
+  const here = npcsAt(world, c.place).filter(npc => !isDown(world, npc) && !isCompanion(world, npc) && !ownCrew(world, npc))
   if (!here.length) return '這裡沒有可以攻擊的對象。'
   // An unnamed attack goes to whoever the character is talking to.
   if (!target && c.conversingWith && here.includes(c.conversingWith)) return c.conversingWith
@@ -638,7 +644,7 @@ function crewTargets(world: World, combat: Combat): Victim[] {
 export function crewVitals(world: World, combat: Combat) {
   const level = strongest(world, combat)
   const acting = crewActing(world, combat.place, combat.round, combat)
-  return strawHatAllies(world, combat.place).flatMap(npc => {
+  return strawHatAllies(world, combat.place).filter(npc => !combat.foes.some(foe => foe.npc === npc)).flatMap(npc => {
     const fight = crewFighter(world, npc, level)
     if (!fight) return []
     const mark = combat.marks?.['草帽:' + npc]
@@ -649,7 +655,8 @@ export function crewVitals(world: World, combat: Combat) {
 
 /** Straw Hats who strike this round: Luffy, and one more of his crew in turn; whoever fell this fight sits it out. */
 function crewActing(world: World, place: string, round: number, combat?: Combat) {
-  const crew = strawHatAllies(world, place).filter(npc => !crewDown(combat, npc))
+  // Whoever is on the other side of this fight (a save from before the players could pick them) is no ally in it.
+  const crew = strawHatAllies(world, place).filter(npc => !crewDown(combat, npc) && !combat?.foes.some(foe => foe.npc === npc))
   const others = crew.filter(npc => npc !== 'luffy')
   return [...crew.includes('luffy') ? ['luffy' as const] : [], ...others.length ? [others[round % others.length]] : []].slice(0, alliesPerRound)
 }
