@@ -1,4 +1,7 @@
-import { conquerorCost } from '../../packages/rules/combat.ts'
+import { conquerorCost, hitChance } from '../../packages/rules/combat.ts'
+import type { AttackStyle } from '../../packages/shared/protocol.ts'
+import { PartyCards } from './party-cards.tsx'
+import type { Ally } from './party-cards.tsx'
 import { fxOf } from '../../packages/world/talents.ts'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -16,46 +19,87 @@ const styleLabels = { special: '基礎特殊招式・3 STA', advanced: '進階�
 /** What makes a logia body solid for a few rounds, and what the button says. */
 const soaks = [{ label: '水壺', weakness: 'water', command: '潑水：' }, { label: '衝擊貝', weakness: 'dial', command: '衝擊貝震：' }] as const
 
-/** The fight in progress: who is left standing and one-click commands for this round. */
-export function CombatPanel({ combat, guns, character, player, suggest, marks, role }: {
+/** The fight in progress: both sides, the target, and this round's moves in groups with their cost and chance to hit. */
+export function CombatPanel({ combat, guns, character, player, suggest, marks, role, allies = [] }: {
   combat: Combat, /** Cannons the ship can fire this round (0 on land). */ guns: number, character: Character, player: string, suggest: (command: string) => void,
   /** What the party's blows did last round (apps/web/fight-marks.ts), and how to name a boss. */ marks?: RoundMarks, role?: (npc: NpcId) => string,
+  /** Our side: the players in the fight and their companions. */ allies?: Ally[]
 }) {
   const title = useId()
   const standing = combat.foes.filter(foe => !foe.down && !foe.surrendered)
-  const target = standing[0]?.name ?? ''
+  const [picked, setPicked] = useState<string>()
+  const [more, setMore] = useState(false)
+  const aim = standing.find(foe => foe.name === picked) ?? standing[0]
+  const target = aim?.name ?? ''
   const locked = combat.locked.includes(player)
+  /** How likely a blow of this style lands on the target, in percent (rules/combat.ts hitChance). */
+  const chance = (style: AttackStyle) => aim?.def === undefined ? undefined : Math.round(hitChance(character, aim.def, style, combat.atSea) * 100)
+  const move = (label: string, command: string, cost: number, style?: AttackStyle, note?: string, key = label) => {
+    const short = character.sta < cost
+    const odds = style && chance(style)
+    return <button key={key} type="button" className="light move-button" disabled={short} onClick={() => suggest(command)}>
+      <b>{label}</b>
+      <small>{short ? '差 ' + (cost - character.sta) + ' STA' : cost ? cost + ' STA' : '不耗 STA'}
+        {odds !== undefined && <em data-low={odds < 40 || undefined}>命中約 {odds}%</em>}{note && <span>{note}</span>}</small>
+    </button>
+  }
   return <section className="panel combat-panel" aria-labelledby={title}>
     <div className="section-head">
       <h2 id={title}>{combat.atSea ? '海上戰鬥' : '戰鬥'} · 第 {combat.round} 回合</h2>
-      <span>{combat.locked.length}／{combat.participants.length} 已鎖定</span>
+      <span>{combat.locked.length}／{combat.participants.length} 已出招</span>
     </div>
+    <PartyCards allies={allies}/>
     <BossBanner foes={combat.foes} round={combat.round} role={role}/>
-    <FoeCards foes={combat.foes} marks={marks}/>
+    <FoeCards foes={combat.foes} marks={marks} target={locked ? undefined : target} onPick={locked ? undefined : setPicked}/>
     <p className="hint" role="status">{combat.waitingForConnection ? '等待離線的參戰者重連。'
       : locked ? '你已鎖定這回合的行動，等待其他參戰者。'
       : '你的 STA ' + character.sta + '。所有參戰者鎖定後同時結算。'}</p>
-    {!locked && <div className="button-row">
-      {standing.map(foe => <button key={foe.id} type="button" className="light" onClick={() => suggest('攻擊' + foe.name)}>攻擊{foe.name}</button>)}
-      <button type="button" className="light" disabled={character.sta < 2} onClick={() => suggest('強力攻擊 ' + target)}>強力攻擊（2 STA）</button>
-      <button type="button" className="light" disabled={character.sta < 7} onClick={() => suggest('連續攻擊 ' + target)}>連續攻擊（7 STA）</button>
-      {character.techniques.map(move => <button key={move.name} type="button" className="light"
-        onClick={() => suggest('用「' + move.name + '」攻擊 ' + target)}>「{move.name}」</button>)}
-      {guns > 0 && <button type="button" className="light" onClick={() => suggest('對' + target + '開砲')}>開砲（{guns} 門）</button>}
-      {fxOf(character, 'conquer') > 0 && <button type="button" className="light" disabled={character.sta < conquerorCost(character)} onClick={() => suggest('霸王色')}>霸王色（{conquerorCost(character)} STA）</button>}
-      <button type="button" className="light" onClick={() => suggest('防守')}>防守</button>
-      {!!character.inventory['繃帶'] && <button type="button" className="light" onClick={() => suggest('使用繃帶')}>使用繃帶</button>}
-      {/* A logia foe that water or a dial makes solid: the thing has to be used, carrying it does nothing. */}
-      {soaks.map(({ label, weakness, command }) => {
-        const foe = standing.find(f => f.logia && f.weak?.includes(weakness) && !f.exposed)
-        return !!character.inventory[label] && foe && <button key={label} type="button" className="light soak" onClick={() => suggest('用' + label + '對' + foe.name)}>
-          {command}{foe.name}（{label} ×{character.inventory[label]}）</button>
-      })}
-      {standing.length > 0 && <button type="button" className="light" onClick={() => suggest('和' + target + '交涉')}>交涉</button>}
-      <button type="button" className="light" onClick={() => suggest('撤退')}>{combat.atSea ? '甩開對手' : '撤退'}</button>
-    </div>}
+    {!locked && <>
+      {standing.length > 1 && <p className="combat-target">目標：<strong>{target}</strong>（點對手卡片換目標）</p>}
+      <div className="combat-groups" data-more={more || undefined}>
+        <div className="combat-group">
+          <h3>攻擊</h3>
+          <div className="button-row">
+            {move('攻擊' + (standing.length > 1 ? '' : target), '攻擊' + target, 0, 'normal')}
+            {move('強力攻擊', '強力攻擊 ' + target, 2, 'power', '傷害 +2')}
+            {move('連續攻擊', '連續攻擊 ' + target, 7, 'flurry', '打兩下')}
+            {guns > 0 && move('開砲（' + guns + ' 門）', '對' + target + '開砲', 0)}
+          </div>
+        </div>
+        {character.techniques.length > 0 && <div className="combat-group">
+          <h3>招式</h3>
+          <div className="button-row">
+            {character.techniques.map(m => move('「' + m.name + '」', '用「' + m.name + '」攻擊 ' + target, moveCost[m.style], m.style, m.effect ? effectLabels[m.effect] : undefined, m.name))}
+          </div>
+        </div>}
+        <div className="combat-group" data-extra>
+          <h3>支援</h3>
+          <div className="button-row">
+            {move('防守', '防守', 0, undefined, '防禦提高')}
+            {!!character.inventory['繃帶'] && move('使用繃帶', '使用繃帶', 0, undefined, '剩 ' + character.inventory['繃帶'])}
+            {/* A logia foe that water or a dial makes solid: the thing has to be used, carrying it does nothing. */}
+            {soaks.map(({ label, weakness, command }) => {
+              const foe = standing.find(f => f.logia && f.weak?.includes(weakness) && !f.exposed)
+              return !!character.inventory[label] && foe ? move(command + foe.name, '用' + label + '對' + foe.name, 0, undefined, label + ' ×' + character.inventory[label], label) : null
+            })}
+            {fxOf(character, 'conquer') > 0 && move('霸王色', '霸王色', conquerorCost(character), undefined, '震懾全場')}
+          </div>
+        </div>
+        <div className="combat-group" data-extra>
+          <h3>其他</h3>
+          <div className="button-row">
+            {standing.length > 0 && move('交涉', '和' + target + '交涉', 0, undefined, '勸對方住手')}
+            {move(combat.atSea ? '甩開對手' : '撤退', '撤退', 0)}
+          </div>
+        </div>
+        <button type="button" className="light combat-more" onClick={() => setMore(open => !open)}>{more ? '收起' : '更多動作：防守、道具、交涉、撤退'}</button>
+      </div>
+    </>}
   </section>
 }
+
+/** STA a self-made move of each tier costs (rules/combat.ts styles). */
+const moveCost = { special: 3, advanced: 5, flurry: 7 } as const
 
 /** What each effect does, in the player's words (rules: packages/rules/combat.ts effectRules). */
 const effectHints: Record<'' | TechniqueEffect, string> = {

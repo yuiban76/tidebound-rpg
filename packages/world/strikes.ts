@@ -127,6 +127,8 @@ const byPlayer = new RegExp('^(.+?)對(.+?)使出(.+?)' + tail + left)
 const byCannon = new RegExp('^(.+?)對(.+?)(開砲)' + tail + left)
 const byAlly = new RegExp('^(.+?)使出(.+)攻擊(.+?)' + tail + left)
 const byFoe = new RegExp('^(.+?)反擊(.+?)' + tail)
+/** A player on guard striking back at a foe who missed them (rules/combat.ts counter). */
+const byCounter = new RegExp('^(.+?)擋下攻擊順勢反擊(.+?)' + tail + left)
 const byDial = /^(.+?)按下火焰貝，一道火柱噴向(.+?)，傷害 (\d+)。(?:.+? HP (\d+)／(\d+))?/
 
 /** The forged weapon a player's blow names in its breakdown: 「（武器骰 6，名匠武士刀 +30%，數值×10）」 (10% a tier). */
@@ -159,6 +161,8 @@ export function strikesIn(text: string, players: Attacker[], lost?: Partial<Reco
       const style = npcStyle(m[1], lost)
       return push({ from: m[1], to: m[3], side: 'ours', effect: style.effect, move: style.move ?? m[2], power: 1.35 }, m[4], m[5], m[6], m[7])
     }
+    m = byCounter.exec(line)
+    if (m) return push({ from: m[1], to: m[2], side: 'ours', ...playerBlow(players.find(p => p.name === m![1]), '攻擊') }, m[3], m[4], m[5], m[6])
     m = byFoe.exec(line)
     if (m) {
       const npc = npcNamed(m[1])
@@ -181,7 +185,7 @@ export function pickStrikes(strikes: Strike[], players: string[], limit = 7) {
 export type Fighter = { name: string, rolls: DiceRoll[] }
 
 /** Everyone in the round by side, in the order they first acted or were aimed at. `more` counts dice that did not fit. */
-export function lineUp(rolls: DiceRoll[], strikes: Strike[], players: string[], perSide = 5) {
+export function lineUp(rolls: DiceRoll[], strikes: Strike[], players: string[], perSide = 5, /** Names other acts need on the tray (a guard, a bandage, Conqueror's haki), by side. */ extra: { name: string, side: 'ours' | 'foe' }[] = []) {
   const sides = { ours: new Map<string, DiceRoll[]>(), foe: new Map<string, DiceRoll[]>() }
   const add = (side: 'ours' | 'foe', name: string, roll?: DiceRoll) => {
     const list = sides[side].get(name) ?? []
@@ -198,7 +202,8 @@ export function lineUp(rolls: DiceRoll[], strikes: Strike[], players: string[], 
     add(strike.side, strike.from)
     add(strike.side === 'ours' ? 'foe' : 'ours', strike.to)
   }
-  const busy = new Set(strikes.flatMap(strike => [strike.from, strike.to]))
+  for (const { name, side } of extra) add(side, name)
+  const busy = new Set([...strikes.flatMap(strike => [strike.from, strike.to]), ...extra.map(one => one.name)])
   let more = 0
   const pick = (side: 'ours' | 'foe'): Fighter[] => {
     const all = [...sides[side]].map(([name, list]) => ({ name, rolls: list.slice(0, 2), left: Math.max(0, list.length - 2) }))

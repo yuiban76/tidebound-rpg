@@ -99,6 +99,27 @@ export const sfx = {
     if (ko) { tone(70, .9, { wave: 'sine', volume: .6, slide: 28, delay: .05 }); noise(.7, { volume: .3, freq: 400, sweep: 80, kind: 'lowpass', delay: .05 }) }
     buzz(ko ? [40, 30, 90] : crit ? [30, 20, 50] : weight >= 1.35 ? 35 : 18)
   },
+  /** A swing that finds nothing: air, and a light step aside. */
+  whiff() { noise(.22, { volume: .2, freq: 1800, sweep: 600, q: .7 }); noise(.08, { volume: .12, freq: 400, kind: 'lowpass', delay: .12 }) },
+  /** A guard going up: a ringing clang. */
+  guard() { tone(660, .35, { wave: 'triangle', volume: .16 }); tone(990, .3, { wave: 'sine', volume: .1, delay: .02 }); noise(.06, { volume: .2, freq: 3000, q: 4 }) },
+  /** Conqueror's haki: a rising rumble, then a crack that shakes the room. */
+  conqueror(atRelease: boolean) {
+    if (!atRelease) { tone(45, 1.1, { wave: 'sawtooth', volume: .14, slide: 90, attack: .4 }); noise(1, { volume: .1, freq: 200, sweep: 900, attack: .5 }); return }
+    tone(38, 1.4, { wave: 'sine', volume: .8, slide: 24 }); noise(.9, { volume: .45, freq: 900, sweep: 90, kind: 'lowpass' }); noise(.15, { volume: .4, freq: 4000, q: 2 })
+    buzz([80, 40, 120])
+  },
+  /** Bandaging: a soft rising chime. */
+  heal() { ;[784, 988, 1318].forEach((f, i) => tone(f, .4, { wave: 'sine', volume: .12, delay: i * .08 })) },
+  /** Water thrown, or a dial's thump. */
+  splashWater() { noise(.5, { volume: .3, freq: 1200, sweep: 400, q: .6 }) },
+  dial() { tone(70, .35, { wave: 'sine', volume: .5, slide: 40 }); noise(.2, { volume: .3, freq: 500, kind: 'lowpass' }) },
+  /** A boss turning: a low ominous swell. */
+  turn() { ;[73, 110, 147].forEach((f, i) => tone(f, 1.6, { wave: 'sawtooth', volume: .07, attack: .3, delay: i * .05 })); tone(55, 1.4, { wave: 'sine', volume: .45, slide: 40, attack: .2 }) },
+  /** Someone speaks. */
+  talk() { tone(520, .06, { wave: 'square', volume: .05 }); tone(620, .06, { wave: 'square', volume: .05, delay: .08 }) },
+  /** Smoke and running feet. */
+  smoke() { noise(1.1, { volume: .25, freq: 600, sweep: 1400, attack: .2 }) },
   /** Being hit: a dull thump. */
   hurt() { tone(90, .2, { wave: 'sine', volume: .4, slide: 50 }); buzz(30) },
   /** Dice rattling, and the clack as they settle. */

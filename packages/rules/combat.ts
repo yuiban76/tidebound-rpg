@@ -868,6 +868,17 @@ function useBattleItem(combat: Combat, member: Member, id: SpecialId, target: st
 /** What a forged weapon put into a blow, for the round's text: 「，名匠武士刀 +30%」. Nothing for a plain one. */
 const forgedPart = (c: Character) => tierOf(c) ? '，' + weaponLabel(c, weaponNames[c.weapon]) + ' +' + tierPct(tierOf(c)) + '%' : ''
 
+/**
+ * The chance a blow of this style lands on a foe with this defence, as the fight panel shows it before the player picks:
+ * the same sum as a real swing, without what only the fight itself adds (talents that build up, a foe's guard broken).
+ * A natural 1 always misses; a natural 20 does not hit by itself (spec P0-12).
+ */
+export function hitChance(c: Character, def: number, style: AttackStyle, atSea = false) {
+  const [, skill, attr, weaponHit] = weaponOf(c)
+  const bonus = attr + rankOf(c, skill) + weaponHit + styles[style].hit + baseHit(c, { sea: atSea || undefined } as unknown as Combat) + fxOf(c, 'hit', c.weapon)
+  return Math.max(0, Math.min(19, 21 - Math.max(2, def - bonus))) / 20
+}
+
 /** To-hit every blow of this character shares: level, forged weapon, race, attack method. */
 const baseHit = (c: Character, combat: Combat) => levelHit(c.level) + tierHit(tierOf(c)) + raceHit(c, !!combat.sea) + (masteryOf(c)?.hit ?? 0)
 /** Damage every blow of this character shares: level, forge, fruit, race, attack method, armament haki. */

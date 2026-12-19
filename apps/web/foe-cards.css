@@ -10,10 +10,19 @@
 .foe-medal { position: relative; flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; color: #fff;
   font-weight: 900; font-size: 1.15rem; background: var(--side); box-shadow: inset 0 -3px 0 #0003; }
 .foe-card[data-boss] .foe-medal { box-shadow: 0 0 0 2px #c99a3a, inset 0 -3px 0 #0003; }
+/* The medallion holds the side's portrait (rendered in Blender: art/foes.py). */
+.foe-medal { overflow: visible; background: radial-gradient(circle at 50% 35%, #fff4e0, color-mix(in srgb, var(--side) 45%, #d9c9a8)); }
+.foe-medal img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 30%; }
+/* The picked target: a ring in the side's colour. Standing foes can be clicked to pick them. */
+.foe-card[role='button'] { cursor: pointer; }
+.foe-card[role='button']:hover { border-color: var(--side); }
+.foe-card[data-target] { outline: 3px solid var(--side); outline-offset: 1px; }
+.foe-card[data-target]::before { content: '目標'; position: absolute; left: .5rem; top: -.65rem; padding: 0 .4rem; border-radius: 6px; font-size: .68rem; font-weight: 800; color: #fff; background: var(--side); }
 .foe-glyph { position: absolute; right: -.25rem; bottom: -.25rem; width: 1.15rem; height: 1.15rem; padding: .12rem; border-radius: 50%;
   background: #fff; stroke: var(--side); stroke-width: 1.6; fill: none; stroke-linecap: round; stroke-linejoin: round; box-shadow: 0 1px 2px #0003; }
-.foe-body { display: grid; flex: 1; min-width: 0; gap: .2rem; }
-.foe-line { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; }
+/* One column that may shrink, so a long name ellipsises instead of pushing the HP bar out of the card. */
+.foe-body { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: .2rem; }
+.foe-line { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; min-width: 0; }
 .foe-line strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foe-line small { flex: none; }
 .foe-line small, .foe-bounty { color: var(--muted); font-size: .74rem; white-space: nowrap; }

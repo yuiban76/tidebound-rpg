@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { AiFault, AiProvider, IntentFormatFault } from '../../packages/ai/provider.ts'
 import { aiInput, locations, npcs } from '../../packages/shared/protocol.ts'
 import type { Intent, Message, NpcId } from '../../packages/shared/protocol.ts'
+import { defOf } from '../../packages/rules/combat.ts'
 import { allocatePoint, guideFor, makeCharacter, needsReview, resolve, trainSkill, voteThreshold } from '../../packages/rules/engine.ts'
 import type { Roll } from '../../packages/rules/engine.ts'
 import { learnTalents, refundTalent, resetTalents, trainMastery } from '../../packages/rules/talents.ts'
@@ -311,8 +312,8 @@ export class Game {
         combat: combat && {
           round: combat.round, place: combat.place, participants: combat.participants, locked: Object.keys(combat.choices),
           atSea: !!combat.sea,
-          foes: combat.foes.map(({ id, name, npc, tier, faction, hp, maxHp, logia, weak, exposed, breached, bounty, down, surrendered }) =>
-            ({ id, name, npc, tier, faction, hp, maxHp, logia, weak, exposed, breached, bounty, down, surrendered })),
+          foes: combat.foes.map(foe => (({ id, name, npc, tier, faction, hp, maxHp, logia, weak, exposed, breached, bounty, down, surrendered }) =>
+            ({ id, name, npc, tier, faction, hp, maxHp, logia, weak, exposed, breached, bounty, down, surrendered, def: defOf(foe) }))(foe)),
           waitingForConnection: combat.participants.some(id => !connected.has(id)),
         },
       },

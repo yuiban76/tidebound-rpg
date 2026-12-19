@@ -6,7 +6,7 @@ import { guideFor, maxHP, maxSTA } from '../../packages/rules/engine.ts'
 import { sceneQuestion } from '../../packages/world/explore.ts'
 import { islandAt, islands, paceNames, selectedRoute } from '../../packages/world/sea.ts'
 import { canonTimeline } from '../../packages/world/canon.ts'
-import { npcRole, party } from '../../packages/world/village.ts'
+import { npcPlace, npcRole, party } from '../../packages/world/village.ts'
 import type { View } from './network.ts'
 import type { Entry } from '../host/store.ts'
 import { IslandMap, SeaMap } from './world-map.tsx'
@@ -31,6 +31,8 @@ import { setMap3d, useMap3d } from './island3d.tsx'
 import { FightTray } from './fight-tray.tsx'
 import type { Vital } from './fight-tray.tsx'
 import { lineUp, pickStrikes, strikesIn, watches } from '../../packages/world/strikes.ts'
+import { actorsOf, actsIn, pickActs, roundOf } from '../../packages/world/fight-acts.ts'
+import { chartIslands } from '../../packages/world/seachart.ts'
 import { companionIds, companionMaxHp } from '../../packages/world/companions.ts'
 import { diceIn } from '../../packages/shared/dice.ts'
 import { partLevel } from '../../packages/world/ships.ts'
@@ -128,9 +130,11 @@ export function Story({ view, send, history, connected, gap, review }: {
   const attackers = party(view.world).map(m => m.character!)
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const blows = (text: string) => attackOn && !still ? strikesIn(text, attackers, view.world.fruitLost) : []
+  // Everything a round's text says happened: blows, misses, guards, Conqueror's haki, bandages and the rest.
+  const plays = (text: string) => attackOn && !still ? actsIn(text, attackers, view.world.fruitLost) : []
   const myName = view.world.members.find(m => m.id === player)?.character?.name ?? ''
   const waiting = diceOn || attackOn ? view.entries.filter(entry => entry.seq > rolled && entry.type === 'result' &&
-    (entry.actor === player || (entry.actor === null && watches(entry.text, myName, attackers, view.world.fruitLost))) && (diceOn && diceIn(entry.text).length > 0 || blows(entry.text).length > 0)) : []
+    (entry.actor === player || (entry.actor === null && watches(entry.text, myName, attackers, view.world.fruitLost))) && (diceOn && diceIn(entry.text).length > 0 || plays(entry.text).length > 0)) : []
   // After a reconnect the missed rolls are old news.
   const rolling = waiting.length <= 3 ? waiting[0] : undefined
   const backlog = waiting.length > 3 ? waiting.at(-1)!.seq : 0
@@ -149,10 +153,14 @@ export function Story({ view, send, history, connected, gap, review }: {
   const [buzzing, setBuzzOn] = useState(feel.buzz)
   const dice = rolling && diceOn ? diceIn(rolling.text) : []
   const strikes = rolling ? pickStrikes(blows(rolling.text), attackers.map(c => c.name)) : []
+  const acts = rolling ? pickActs(plays(rolling.text), attackers.map(c => c.name)) : []
   // Nothing left to show for it (an option was just switched off): let the result through.
-  const idle = rolling && !dice.length && !strikes.length ? rolling.seq : 0
+  const idle = rolling && !dice.length && !strikes.length && !acts.length ? rolling.seq : 0
   useEffect(() => { if (idle) setRolled(idle) }, [idle])
-  const fight = dice.some(roll => roll.blow) || strikes.length > 0 ? lineUp(dice, strikes, attackers.map(c => c.name)) : undefined
+  // Who stands on our side of the tray: the players and the companions with them; everyone else in an act is a foe.
+  const ourNames = new Set([...attackers.map(c => c.name), ...companionIds(view.world).map(npc => npcs[npc])])
+  const actors = acts.flatMap(actorsOf).map(name => ({ name, side: ourNames.has(name) ? 'ours' as const : 'foe' as const }))
+  const fight = dice.some(roll => roll.blow) || strikes.length > 0 || acts.length > 0 ? lineUp(dice, strikes, attackers.map(c => c.name), 5, actors) : undefined
   /** HP on the tray: what everyone had before this round, and what they have now. */
   const vitals = () => {
     const out: Record<string, Vital> = {}
@@ -317,7 +325,10 @@ export function Story({ view, send, history, connected, gap, review }: {
       onDone={moments.next} onTalents={() => { moments.next(); pickSide('me') }}/>}
     <Toasts list={moments.toasts} onGone={moments.dropToast}/>
     {rolling && (fight
-      ? <FightTray key={rolling.seq} {...fight} faces={Object.fromEntries(crew.map(m => [m.character!.name, portraits[m.id]]))} vitals={vitals()} showDice={dice.length > 0} onDone={() => setRolled(rolling.seq)}/>
+      ? <FightTray key={rolling.seq} {...fight} acts={acts} round={roundOf(rolling.text)}
+          scene={world.combat?.atSea ? 'sea' : chartIslands[islandAt(character.place)]?.biome}
+          looks={Object.fromEntries((world.combat?.foes ?? []).map(foe => [foe.name, { faction: foe.faction, boss: !!foe.npc && foe.tier >= 3 }]))}
+          faces={Object.fromEntries(crew.map(m => [m.character!.name, portraits[m.id]]))} vitals={vitals()} showDice={dice.length > 0} onDone={() => setRolled(rolling.seq)}/>
       : dice.length > 0 && <DiceTray key={rolling.seq} rolls={dice.slice(0, 6)} onDone={() => setRolled(rolling.seq)}/>)}
     <header className="hud voyage-bar" aria-label="角色狀態">
       <div className="hud-me"><PortraitPicker view={view} name={character.name} send={send} size="small"/>
@@ -368,7 +379,11 @@ export function Story({ view, send, history, connected, gap, review }: {
 
         <VoiceBar voice={voice}/>
         {combat && <CombatPanel combat={combat} guns={combat.atSea ? partLevel(world.ship, 'cannon') : 0} character={character} player={player} suggest={suggest}
-          marks={roundMarks} role={npc => npcRole(world, npc)}/>}
+          marks={roundMarks} role={npc => npcRole(world, npc)}
+          allies={[...crew.filter(m => combat.participants.includes(m.id)).map(m => ({ id: m.id, name: m.character!.name, hp: m.character!.hp, max: maxHP(m.character!),
+            sta: m.character!.sta, staMax: maxSTA(m.character!), locked: combat.locked.includes(m.id), you: m.id === player })),
+          ...companionIds(world).filter(npc => npcPlace(world, npc) === combat.place).map(npc => ({ id: npc, name: npcs[npc],
+            hp: world.companions![npc]!.hp, max: companionMaxHp(world, npc), companion: true }))]}/>}
         <form className="composer" onSubmit={submit}>
           {!chat && !combat && <div className="action-suggestions">
             <p className="hint">你在<strong>{location}</strong>。{character.conversingWith && '你正和' + npcs[character.conversingWith] + '交談。'}</p>

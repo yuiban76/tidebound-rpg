@@ -7,11 +7,14 @@ import type { NpcId } from '../../packages/shared/protocol.ts'
 import { tierNames } from '../../packages/world/foes.ts'
 import type { Faction } from '../../packages/world/foes.ts'
 import type { FoeMark } from './fight-marks.ts'
+import { foeFace } from './fight-art.ts'
 import './foe-cards.css'
 
 export type FoeView = {
   id: string, name: string, npc?: NpcId, tier: number, faction: Faction, hp: number, maxHp: number
   logia?: boolean, exposed?: number, breached?: number, bounty?: number, down?: boolean, surrendered?: boolean
+  /** Defence, for the chance to hit shown on the buttons. */
+  def?: number
 }
 export type RoundMarks = { seq: number, byFoe: Record<string, FoeMark> }
 
@@ -35,7 +38,7 @@ function FactionGlyph({ faction }: { faction: Faction }) {
 /** The fight's boss, if any: the strongest named foe of officer strength or more (rules/storyteller.ts bossOf). */
 export const bossOf = (foes: FoeView[]) => foes.filter(foe => foe.npc && foe.tier >= 3).sort((a, b) => b.tier - a.tier)[0]
 
-function FoeCard({ foe, boss, mark, seq }: { foe: FoeView, boss: boolean, mark?: FoeMark, seq: number }) {
+function FoeCard({ foe, boss, mark, seq, target, onPick }: { foe: FoeView, boss: boolean, mark?: FoeMark, seq: number, target?: boolean, onPick?: () => void }) {
   const look = factionLook[foe.faction] ?? factionLook.civilian
   const share = foe.maxHp ? Math.max(0, foe.hp) / foe.maxHp : 0
   // The bar's trail: the HP the foe had before this round, which drains to the new value after a beat.
@@ -48,9 +51,13 @@ function FoeCard({ foe, boss, mark, seq }: { foe: FoeView, boss: boolean, mark?:
   const tone = share > .5 ? 'high' : share > .2 ? 'mid' : 'low'
   // Keyed by the round, so the shake and flash play again on every hit while the HP trail above keeps its state.
   const hit = mark && mark.damage > 0 ? seq : 0
-  return <li className="foe-card" data-boss={boss || undefined} data-out={out || undefined} style={{ '--side': look.colour } as CSSProperties}>
+  // A standing foe can be picked as the target of the panel's buttons.
+  const pick = !out && onPick
+  return <li className="foe-card" data-boss={boss || undefined} data-out={out || undefined} data-target={target || undefined} style={{ '--side': look.colour } as CSSProperties}
+    onClick={pick ? onPick : undefined} role={pick ? 'button' : undefined} tabIndex={pick ? 0 : undefined} aria-pressed={pick ? !!target : undefined}
+    onKeyDown={pick ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick() } } : undefined}>
     <div className="foe-inner" key={hit} data-hit={hit || undefined}>
-    <div className="foe-medal" aria-hidden="true"><span>{foe.name.slice(0, 1)}</span><FactionGlyph faction={foe.faction}/></div>
+    <div className="foe-medal" aria-hidden="true"><img src={foeFace(foe.faction)} alt=""/><FactionGlyph faction={foe.faction}/></div>
     <div className="foe-body">
       <div className="foe-line">
         <strong>{foe.name}</strong>
@@ -77,10 +84,11 @@ function FoeCard({ foe, boss, mark, seq }: { foe: FoeView, boss: boolean, mark?:
 }
 
 /** All the foes, with last round's marks (the page passes them only for rounds played since it opened). */
-export function FoeCards({ foes, marks }: { foes: FoeView[], marks?: RoundMarks }) {
+export function FoeCards({ foes, marks, target, onPick }: { foes: FoeView[], marks?: RoundMarks, /** The foe the buttons aim at, and how to pick another. */ target?: string, onPick?: (name: string) => void }) {
   const boss = bossOf(foes)
   return <ul className="foe-cards" aria-label="對手">
-    {foes.map(foe => <FoeCard key={foe.id} foe={foe} boss={foe === boss} mark={marks?.byFoe[foe.name]} seq={marks?.seq ?? 0}/>)}
+    {foes.map(foe => <FoeCard key={foe.id} foe={foe} boss={foe === boss} mark={marks?.byFoe[foe.name]} seq={marks?.seq ?? 0}
+      target={target === foe.name} onPick={onPick && (() => onPick(foe.name))}/>)}
   </ul>
 }
 

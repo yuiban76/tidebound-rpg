@@ -50,8 +50,11 @@ test('沒有骰子的結果不會有動畫', () => {
   assert.deepEqual(diceIn('價格 D20 99 貝里'), [])
 })
 
+/** Files that read the rules' text back (the fight tray's parsers), not ones that write it. */
+const parsers = ['strikes.ts', 'fight-acts.ts']
+
 test('規則裡每一種 D20 的寫法都是「D20 數字」，動畫才讀得到', () => {
-  for (const dir of ['packages/rules', 'packages/world']) for (const file of readdirSync(dir).filter(name => name.endsWith('.ts') && name !== 'strikes.ts'))
+  for (const dir of ['packages/rules', 'packages/world']) for (const file of readdirSync(dir).filter(name => name.endsWith('.ts') && !parsers.includes(name)))
     for (const line of readFileSync(dir + '/' + file, 'utf8').split('\n')) {
       if (!line.includes("D20") || /^\s*(?:\/\/|\*|\/\*)/.test(line)) continue
       assert.match(line, /D20 ' \+ |\/\*\*|\/\//, file + '：' + line.trim().slice(0, 100))

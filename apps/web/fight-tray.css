@@ -42,6 +42,23 @@
 .fighter[data-state='act'] .fighter-name { box-shadow: 0 0 0 3px #ffe9a0, 0 0 18px #ffd24a; }
 .fighter[data-state='hit'] .fighter-name { background: #fff; color: #b5261c; box-shadow: 0 0 0 3px #ff6a4a, 0 0 18px #ff5a3a; }
 .fighter[data-down] { filter: grayscale(.9) brightness(.65); }
+/* The round's number, swept in over the dice as the tray opens. */
+.fight-round { position: absolute; z-index: 2; left: 50%; top: -1.1rem; margin: 0; padding: .1rem 1.1rem; border: 2px solid #c9a45a; border-radius: 999px;
+  font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif; font-weight: 900; font-size: 1.05rem; letter-spacing: .15em; color: #ffe08a;
+  background: #0c1418; transform: translateX(-50%); animation: round-in .5s cubic-bezier(.3, 1.6, .5, 1); pointer-events: none; }
+@keyframes round-in { from { opacity: 0; transform: translateX(-50%) scale(1.8); } }
+/* The place the fight is in (Blender backdrops, apps/web/fight-art.ts) behind a dark veil, so names and dice stay clear. */
+.fight-tray[data-scene] { background: linear-gradient(#0b1a1e8c, #081316b3), var(--scene) center 62% / cover no-repeat; }
+.fight-tray[data-scene] .fight-side[data-side='ours'] { background: #17405f99; backdrop-filter: blur(1.5px); }
+.fight-tray[data-scene] .fight-side[data-side='foe'] { background: #561d2099; backdrop-filter: blur(1.5px); }
+/* Foes have a portrait too: a round medallion, gold for a boss. */
+.foe-face { border-color: #ffa79f; background: radial-gradient(circle at 50% 35%, #f3e6d0, #b9a68a); }
+.foe-face[data-boss] { border: 3px solid #ffd65a; box-shadow: 0 0 12px #ffd65a99; }
+/* What an act other than a blow does to a card: a guard glows blue, a bandage green, a stun greys it out. */
+.fighter[data-state='guard'] .fighter-name { box-shadow: 0 0 0 3px #9fe0ff, 0 0 18px #4fa8ff; }
+.fighter[data-state='heal'] .fighter-name { box-shadow: 0 0 0 3px #8ff0a8, 0 0 18px #3fd07a; }
+.fighter[data-state='awed'] { filter: saturate(.3) brightness(.85); }
+.fighter[data-state='awed'] .fighter-name { box-shadow: 0 0 0 3px #ff6a7a; }
 /* One negative frame on a big hit, like a manga impact panel. */
 .fight-tray[data-impact] { filter: invert(1) grayscale(1) contrast(1.6); }
 .fighter[data-down] .fighter-name { text-decoration: line-through; }
@@ -65,4 +82,4 @@
   .fight-side[data-many] ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; align-content: center; gap: .55rem .25rem; }
   .fight-side[data-many] .fighter-name { font-size: .78rem; }
 }
-@media (prefers-reduced-motion: reduce) { .fight-tray { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fight-tray, .fight-round { animation: none; } }

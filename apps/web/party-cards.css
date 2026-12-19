@@ -1,0 +1,41 @@
+/* Our side of a fight (apps/web/party-cards.tsx). */
+.party-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .4rem; padding: 0; margin: .3rem 0 .5rem; list-style: none; }
+.party-card { display: flex; align-items: center; gap: .5rem; min-width: 0; padding: .35rem .55rem; border: 1px solid #b7cfe2; border-radius: 10px;
+  background: linear-gradient(135deg, #eaf4fc, #fbfcfa 70%); }
+.party-card[data-you] { border: 2px solid #4f9bd6; }
+.party-card[data-down] { opacity: .55; filter: grayscale(.8); }
+.party-medal { flex: none; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; color: #fff; font-weight: 900; background: #3f8a93; }
+.party-body { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: .18rem; }
+.party-line { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem; min-width: 0; }
+.party-line strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.party-line strong small { font-weight: 600; color: var(--muted); }
+.party-state { flex: none; font-size: .72rem; color: var(--muted); }
+.party-state[data-locked] { color: #2f8a4f; font-weight: 800; }
+.party-bar { height: .4rem; overflow: hidden; border-radius: 999px; background: #dfe6e4; }
+.party-bar i { display: block; width: var(--w); height: 100%; border-radius: inherit; background: #4caf6a; transition: width .4s ease-out; }
+.party-bar i[data-tone='mid'] { background: #e0a43a; }
+.party-bar i[data-tone='low'] { background: #d2452c; }
+.party-sta { height: .28rem; }
+.party-sta i { background: #3f8a93; }
+
+/* The panel's actions: the target first, then the moves in groups, each button with what it costs and how likely it lands. */
+.combat-target { margin: .1rem 0 .35rem; font-size: .86rem; color: var(--muted); }
+.combat-target strong { color: var(--ink); }
+.combat-groups { display: grid; gap: .45rem; }
+.combat-group { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); align-items: start; gap: .45rem; }
+.combat-group > h3 { margin: .45rem 0 0; font-size: .76rem; letter-spacing: .1em; color: var(--muted); }
+.combat-group .button-row { gap: .35rem; }
+.move-button { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .05rem; min-height: 2.6rem; padding: .3rem .65rem; text-align: left; }
+.move-button b { font-size: .92rem; }
+.move-button small { display: flex; gap: .4rem; font-size: .7rem; font-weight: 600; color: var(--muted); }
+.move-button small em { font-style: normal; color: #2f6ea8; }
+.move-button small em[data-low] { color: #c0261c; }
+.move-button:disabled small { color: #c0261c; }
+.combat-more { display: none; }
+@media (max-width: 560px) {
+  .combat-group { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+  .combat-group > h3 { margin: 0; }
+  .combat-groups:not([data-more]) .combat-group[data-extra] { display: none; }
+  .combat-more { display: block; width: 100%; }
+  .party-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
