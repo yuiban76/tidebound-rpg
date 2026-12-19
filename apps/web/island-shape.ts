@@ -51,11 +51,15 @@ export type Shape = {
   jetty?: { x: number, y: number, z: number, turn: number },
 }
 
-export function islandShape(island: IslandId): Shape {
+/**
+ * The island's shape. On the island map its coast is boxy, to leave room for the places; the sea chart asks for a
+ * rounder, more ragged one (`power` 2 is an ellipse, `rough` how far the shore wanders in and out).
+ */
+export function islandShape(island: IslandId, { power = 3.4, rough = .09 } = {}): Shape {
   const { biome } = chartIslands[island]
   const random = seeded(island + 'land')
-  const bumps = Array.from({ length: 22 }, () => 1 - .045 + random() * .09)
-  const box = (angle: number) => 1 / (Math.abs(Math.cos(angle)) ** 3.4 + Math.abs(Math.sin(angle)) ** 3.4) ** (1 / 3.4)
+  const bumps = Array.from({ length: 22 }, () => 1 - rough / 2 + random() * rough)
+  const box = (angle: number) => 1 / (Math.abs(Math.cos(angle)) ** power + Math.abs(Math.sin(angle)) ** power) ** (1 / power)
   const coast = (angle: number) => {
     const t = ((angle / (Math.PI * 2)) % 1 + 1) % 1 * bumps.length
     const i = Math.floor(t)

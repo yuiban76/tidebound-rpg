@@ -4,7 +4,7 @@
   border: 3px double #8a6a2c; border-radius: 6px; background: #a5cfd3; aspect-ratio: 620 / 350; line-height: 0;
 }
 .sea-preview:hover:not(:disabled), .sea-preview:active:not(:disabled) { background: #a5cfd3; border-color: #5d4416; }
-.sea-preview svg { width: 100%; height: 100%; }
+.sea-preview > svg { width: 100%; height: 100%; }
 .sea-preview-open {
   position: absolute; right: .45rem; bottom: .45rem; padding: .28rem .6rem; border: 1px solid #87662a; border-radius: 4px;
   background: var(--brass); color: var(--navy); font-size: .82rem; font-weight: 700; line-height: 1.4; box-shadow: 0 1px 4px #152b3855;
@@ -47,9 +47,9 @@
 .sea-chart > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; padding: .55rem .9rem; border-bottom: 2px solid #b8995a; }
 .sea-chart > header h2 { font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif; letter-spacing: .12em; }
 .sea-chart-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 18.5rem; }
-.sea-chart-view { min-width: 0; min-height: 0; position: relative; background: #e6d5a8; }
-.sea-chart-view svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; }
-.sea-chart-view svg:active { cursor: grabbing; }
+.sea-chart-view { min-width: 0; min-height: 0; position: relative; overflow: hidden; background: #e6d5a8; touch-action: none; cursor: grab; user-select: none; }
+.sea-chart-view:active { cursor: grabbing; }
+.sea-chart-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sea-chart-card { padding: .9rem 1rem; overflow-y: auto; border-left: 2px solid #b8995a; background: #fbf5e3; }
 .sea-chart-card h3 { font-size: 1.3rem; font-family: "Noto Serif TC", "Songti TC", PMingLiU, serif; }
 .sea-chart-card .sea-chart-region { margin: 0; color: #7a5a1f; font-size: .84rem; font-weight: 700; }
@@ -65,3 +65,30 @@
   .sea-chart-body { grid-template-columns: none; grid-template-rows: minmax(0, 1fr) auto; }
   .sea-chart-card { max-height: 36dvh; border-left: 0; border-top: 2px solid #b8995a; padding: .6rem .8rem; }
 }
+
+/* The 3D chart (sea3d.ts) and the names that float over it, each moved into place after every frame. */
+.sea-3d { position: absolute; inset: 0; display: block; }
+.sea-3d canvas { display: block; width: 100%; height: 100%; animation: sea-3d-in .5s ease-out; }
+.sea-3d-names { position: absolute; inset: 0; overflow: hidden; pointer-events: none; line-height: 1.2; text-align: left; }
+.sea-3d-island, .sea-3d-place { position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap; }
+.sea-3d-island {
+  display: flex; align-items: center; gap: .22rem; min-height: 0; margin-top: -5px; padding: .14rem .42rem; border: 1px solid #8a6a2c; border-radius: 4px;
+  background: #fbf6e6e8; color: #1b303a; font: 800 .82rem "Noto Serif TC", "Songti TC", PMingLiU, serif; box-shadow: 0 2px 6px #0b1a1f40; pointer-events: auto;
+}
+.sea-3d-island:hover:not(:disabled), .sea-3d-island:active:not(:disabled) { background: #fff3c9; }
+.sea-3d-island[data-new] { background: #eeeee6d9; color: #50626a; border-color: #a99a76; }
+.sea-3d-island[data-here], .sea-3d-island[data-here]:hover:not(:disabled) { background: #f5d27c; border-color: #8a3b12; color: #3b2410; }
+.sea-3d-island[data-picked] { border: 2px solid #8a1f1f; background: #fff6e0; }
+.sea-3d-island[data-quiet] { padding: .1rem; border-radius: 50%; }
+.sea-3d-island[data-quiet] .sea-3d-name { display: none; }
+.sea-3d-island[data-quiet]:not(:has(.sea-3d-scene, .sea-3d-luffy)) { opacity: 0; }
+.sea-3d-island[data-quiet]:focus-visible { opacity: 1; }
+.sea-3d-names .sea-3d-luffy { width: 1.35rem; height: .95rem; flex: none; }
+.sea-3d-scene { display: grid; place-items: center; width: 1.05rem; height: 1.05rem; border: 1.5px solid #fff; border-radius: 50%; background: #c4402c; color: #fff; font: 800 .72rem/1 sans-serif; }
+.sea-3d-place { color: #5d2c1b; font: 800 .8rem "Noto Serif TC", "Songti TC", PMingLiU, serif; letter-spacing: .05em; text-shadow: 0 0 3px #f6ecd0, 0 0 3px #f6ecd0, 0 0 2px #f6ecd0; }
+.sea-3d-tiny { font-size: .68rem; }
+.sea-3d-red { writing-mode: vertical-rl; letter-spacing: .35em; color: #fbeadb; text-shadow: 0 0 3px #6d3a28, 0 0 3px #6d3a28, 0 0 2px #6d3a28; }
+.sea-preview .sea-3d-island { margin-top: -3px; padding: .05rem .32rem; font-size: .7rem; pointer-events: none; box-shadow: none; }
+.sea-preview .sea-3d-place { display: none; }
+@keyframes sea-3d-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sea-3d canvas { animation: none; } }

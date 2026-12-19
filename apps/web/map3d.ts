@@ -14,7 +14,7 @@ export type Spots = { places: Partial<Record<LocationId, [number, number]>>, min
 export type IslandScene = { show: (view: IslandView) => void, dispose: () => void }
 
 /** Places that are no ordinary land, as on the flat map. */
-const grounds: Partial<Record<IslandId, { land: string, shade: string, shore: string }>> = {
+export const grounds: Partial<Record<IslandId, { land: string, shade: string, shore: string }>> = {
   baratie: { land: '#d9b484', shade: '#8f6039', shore: '#b98655' },
   impelDown: { land: '#8f8ba0', shade: '#57546a', shore: '#6d6a80' },
 }
@@ -25,15 +25,15 @@ const seas: Record<string, { water: string, deep: string, sky: string }> = {
   snow: { water: '#6aa3b6', deep: '#3b6f82', sky: '#9dbfce' },
 }
 
-type Kit = { THREE: typeof import('three'), shapes: Partial<Record<Prop, BufferGeometry>> }
+type Kit = { THREE: typeof import('three'), shapes: Partial<Record<Prop | 'ship' | 'seaKing', BufferGeometry>> }
 let kit: Promise<Kit> | undefined
-/** Three.js and the props, loaded once and shared by every island. */
-function loadKit() {
+/** Three.js and the props, loaded once and shared by every island and the sea chart. */
+export function loadKit() {
   kit ??= (async () => {
     const [THREE, { GLTFLoader }] = await Promise.all([import('three'), import('three/addons/loaders/GLTFLoader.js')])
     const model = await new GLTFLoader().loadAsync(propsUrl)
     const shapes: Kit['shapes'] = {}
-    for (const name of props) {
+    for (const name of [...props, 'ship', 'seaKing'] as const) {
       const found = model.scene.getObjectByName(name)
       if (found instanceof THREE.Mesh) shapes[name] = found.geometry as BufferGeometry
     }
@@ -67,7 +67,7 @@ export async function islandScene(host: HTMLElement, grip: HTMLElement, island: 
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   host.append(renderer.domElement)
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(sea.sky)

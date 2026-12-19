@@ -1,6 +1,6 @@
-# Builds the small things that stand on the 3D island map (apps/web/island3d.tsx) and saves them as
-# apps/web/assets/map-props.glb: trees, pines, palms, houses, rocks, cacti, dead trees, clouds, barrels, a jetty and
-# the flag that marks where the player stands.
+# Builds the small things that stand on the 3D maps and saves them as apps/web/assets/map-props.glb: for the island
+# map (apps/web/map3d.ts) trees, pines, palms, houses, rocks, cacti, dead trees, clouds, barrels, a jetty and the flag
+# that marks where the player stands; for the sea chart (apps/web/sea3d.ts) also the party's ship and a sea king.
 #
 # Run it from the project folder whenever the props should change (Blender 4.2 or newer):
 #   "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --factory-startup --python art/map_props.py
@@ -63,6 +63,14 @@ class Prop:
         self.bm.faces.new(front)
         self.bm.faces.new(back)
         self.paint(front + back, colour)
+
+    def tube(self, colour, points, radius, sides=6):
+        """A bent tube through `points`, one short cylinder per stretch, each a little longer so the bends close."""
+        for a, b in zip(points, points[1:]):
+            a, b = Vector(a), Vector(b)
+            along = (b - a).normalized()
+            turn = Vector((0, 0, 1)).rotation_difference(along).to_euler()
+            self.cone(colour, radius, radius, (b - a).length + radius * .7, at=a - along * radius * .35, turn=turn, sides=sides)
 
     def box(self, colour, size, at=(0, 0, 0), turn=(0, 0, 0)):
         made = bmesh.ops.create_cube(self.bm, size=1, matrix=self.place(at, turn, size))
@@ -169,9 +177,44 @@ def flag(p):
     p.ball('#8a6a2c', .12, at=(0, 0, 0), size=(1, 1, .3))
 
 
+def ship(p):
+    # A small two-masted sailing ship, bow towards +y; it floats with the waterline at 0.
+    hull, trim = '#7a4a2a', '#5b3420'
+    p.box(hull, (.34, .78, .2), at=(0, -.06, .06))
+    p.cone(hull, .17, 0, .3, at=(0, .33, .06), turn=(-math.pi / 2, 0, 0), size=(1, .7, 1), sides=4)
+    p.box('#c4402c', (.35, .8, .035), at=(0, -.06, .14))
+    p.box('#d4b27a', (.3, .74, .02), at=(0, -.06, .165))
+    p.box(trim, (.32, .2, .14), at=(0, -.38, .24))
+    p.box('#f3d98a', (.2, .02, .05), at=(0, -.481, .26))
+    for y, high in ((.1, .95), (-.2, .72)):
+        p.cone(trim, .022, .016, high, at=(0, y, .17), sides=6)
+        p.box('#f6efdc', (.46, .025, high * .38), at=(0, y + .02, .17 + high * .55))
+        p.box('#f6efdc', (.32, .025, high * .2), at=(0, y + .02, .17 + high * .86))
+    p.sheet('#c4402c', [(0, .1, 1.12), (0, .32, 1.07), (0, .1, 1.01)])
+    p.cone(trim, .012, .01, .36, at=(0, .42, .12), turn=(-1.15, 0, 0), sides=5)
+
+
+def sea_king(p):
+    # A sea serpent rising out of the water in three humps, its head reared up at the +y end.
+    body, belly = '#5f9389', '#c9dcc0'
+    for centre, radius, thick in ((-.62, .2, .085), (-.2, .26, .1)):
+        p.tube(body, [(0, centre + radius * math.cos(a), radius * math.sin(a) - .05) for a in [math.pi - i * math.pi / 6 for i in range(7)]], thick)
+    neck = [(0, .12, -.05), (0, .2, .25), (0, .24, .5), (0, .3, .68), (0, .4, .76)]
+    p.tube(body, neck, .12)
+    p.ball(body, .16, at=(0, .5, .8), size=(.9, 1.5, .75))
+    p.ball(belly, .1, at=(0, .62, .73), size=(.8, 1.4, .45))
+    for side in (-1, 1):
+        p.ball('#fbf6e6', .035, at=(side * .1, .55, .88), detail=1)
+        p.ball('#1b303a', .018, at=(side * .12, .57, .9), detail=1)
+        p.sheet('#3f6b66', [(side * .06, .36, .86), (side * .2, .28, 1.02), (side * .08, .46, .9)])
+    for i in range(4):
+        p.sheet('#3f6b66', [(0, .08 + i * .07, .32 + i * .12), (0, .02 + i * .07, .47 + i * .12), (0, -.03 + i * .07, .3 + i * .12)])
+
+
 PROPS = {
     'tree': tree, 'pine': pine, 'snowPine': lambda p: pine(p, snowy=True), 'palm': palm, 'house': house, 'rock': rock,
     'cactus': cactus, 'deadTree': dead_tree, 'cloud': cloud, 'barrel': barrel, 'jetty': jetty, 'flag': flag,
+    'ship': ship, 'seaKing': sea_king,
 }
 
 

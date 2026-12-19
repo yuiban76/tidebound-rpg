@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { locations, npcs } from '../../packages/shared/protocol.ts'
 import type { IslandId, SailingPace } from '../../packages/shared/protocol.ts'
 import { canonTimeline } from '../../packages/world/canon.ts'
@@ -10,7 +10,10 @@ import { bands, chart, chartIslands, chartLanes, newWorldEnd, redLine, redLineSh
 import { shipName } from '../../packages/world/ships.ts'
 import { party } from '../../packages/world/village.ts'
 import { IslandArt, ShipMark, StrawHat } from './island-art.tsx'
+import { useMap3d } from './island3d.tsx'
 import type { View } from './network.ts'
+import { seaView } from './sea3d.ts'
+import type { SeaFrame, SeaMarks, SeaView } from './sea3d.ts'
 import './sea-chart.css'
 
 const ids = Object.keys(chartIslands) as IslandId[]
@@ -104,18 +107,35 @@ const SeaKing = ({ x, y, side }: { x: number, y: number, side: number }) => <g t
 </g>
 
 type Marks = { here: IslandId, world: View['world'], selected?: IslandId }
+type Lane = typeof chartLanes[number]
 
-/** The chart's changing part. `unit` is how many chart units one screen pixel covers, so names stay readable. */
-function Islands({ here, world, selected, unit, uid, onPick }: Marks & { unit: number, uid: string, onPick?: (id: IslandId) => void }) {
+/** What the chart shows about each island and lane for this party, flat or in 3D. */
+function chartState(here: IslandId, world: View['world'], selected?: IslandId) {
   const me = party(world)
   const visited = (id: IslandId) => id === here || id === 'wind' || me.some(m => m.character!.xpLog['island:' + id])
   const next = new Set(routesFrom(here).map(route => route.to))
   const trip = selected && selected !== here ? seaPath(here, selected) : []
-  const onTrip = (lane: typeof chartLanes[number]) => trip.some((id, i) => i > 0 && lane.ends.includes(id) && lane.ends.includes(trip[i - 1]))
-  const open = (lane: typeof chartLanes[number]) => lane.ends[0] === here || (lane.ends[1] === here && !lane.oneWay)
-  const luffy = luffyNow(world).near
-  const scenes = new Set(canonTimeline.filter(event => world.phases?.[event.id + ':scene'] !== undefined && !world.timeline?.[event.id]).map(event => event.island))
-  const ship = world.ship && islandAt(world.ship.port)
+  const ruined = (id: IslandId) => hasFlag(world, 'ruined:' + id)
+  return {
+    visited, ruined,
+    onTrip: (lane: Lane) => trip.some((id, i) => i > 0 && lane.ends.includes(id) && lane.ends.includes(trip[i - 1])),
+    open: (lane: Lane) => lane.ends[0] === here || (lane.ends[1] === here && !lane.oneWay),
+    luffy: luffyNow(world).near,
+    scenes: new Set(canonTimeline.filter(event => world.phases?.[event.id + ':scene'] !== undefined && !world.timeline?.[event.id]).map(event => event.island)),
+    ship: world.ship ? islandAt(world.ship.port) : undefined,
+    status: (id: IslandId) => id === here ? '你在這裡' : ruined(id) ? '廢墟' : next.has(id) ? '可直航' : visited(id) ? '去過' : '還沒去過',
+  }
+}
+type ChartState = ReturnType<typeof chartState>
+const seaMarks = (state: ChartState, here: IslandId, selected?: IslandId): SeaMarks => ({
+  here, selected, ship: state.ship,
+  open: chartLanes.filter(state.open).map(lane => lane.id), trip: chartLanes.filter(state.onTrip).map(lane => lane.id),
+  fresh: ids.filter(id => !state.visited(id)), ruined: ids.filter(state.ruined),
+})
+
+/** The chart's changing part. `unit` is how many chart units one screen pixel covers, so names stay readable. */
+function Islands({ here, world, selected, unit, uid, onPick }: Marks & { unit: number, uid: string, onPick?: (id: IslandId) => void }) {
+  const { visited, ruined: isRuined, onTrip, open, luffy, scenes, ship, status } = chartState(here, world, selected)
   const font = Math.min(26, Math.max(15, 13 * unit))
   return <>
     <g fill="none" strokeLinecap="round">
@@ -125,8 +145,8 @@ function Islands({ here, world, selected, unit, uid, onPick }: Marks & { unit: n
     </g>
     {ids.map(id => {
       const [x, y] = chartIslands[id].at
-      const ruined = hasFlag(world, 'ruined:' + id)
-      const state = id === here ? '你在這裡' : ruined ? '廢墟' : next.has(id) ? '可直航' : visited(id) ? '去過' : '還沒去過'
+      const ruined = isRuined(id)
+      const state = status(id)
       const props = onPick ? { role: 'button', tabIndex: 0, 'aria-label': islands[id].name + '，' + state, 'aria-pressed': selected === id,
         onClick: () => onPick(id), onKeyDown: (e: { key: string, preventDefault: () => void }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(id) } } } : {}
       return <g key={id} transform={`translate(${x} ${y})`} className="chart-island" data-new={!visited(id) || undefined} data-ruined={ruined || undefined} {...props}>
@@ -158,6 +178,63 @@ function LaneArrow({ shape, uid, on }: { shape: string, uid: string, on: boolean
 
 const clamp = (n: number, low: number, high: number) => low > high ? (low + high) / 2 : Math.min(high, Math.max(low, n))
 
+/** The 3D chart (sea3d.ts) in `host` with its names in `overlay`, when the player wants 3D maps and WebGL works. */
+function useSea3d(host: RefObject<HTMLElement | null>, overlay: RefObject<HTMLElement | null>, frame: SeaFrame | undefined, marks: SeaMarks, rank: number) {
+  const wanted = useMap3d()
+  const [broken, setBroken] = useState(false)
+  const [ready, setReady] = useState(false)
+  const view = useRef<SeaView>(undefined)
+  const latest = useRef({ frame, marks })
+  latest.current = { frame, marks }
+  const on = wanted && !broken && !!frame
+  useEffect(() => {
+    if (!on) return
+    let alive = true
+    const fail = () => { if (alive) setBroken(true) }
+    seaView(host.current!, () => overlay.current, { frame: latest.current.frame!, marks: latest.current.marks, rank }, fail).then(made => {
+      if (!alive) return made?.dispose()
+      if (!made) return fail()
+      view.current = made
+      setReady(true)
+    }, fail)
+    return () => {
+      alive = false
+      view.current?.dispose()
+      view.current = undefined
+      setReady(false)
+    }
+  }, [on])
+  const key = JSON.stringify(marks)
+  useEffect(() => { view.current?.marks(latest.current.marks) }, [key, ready])
+  useEffect(() => { if (latest.current.frame) view.current?.frame(latest.current.frame) }, [frame?.x, frame?.y, frame?.across, ready])
+  return { solid: wanted && !broken, ready: ready && on, pick: (x: number, y: number) => view.current?.pick(x, y) }
+}
+
+/** An island's name over the 3D chart, with the story mark and Luffy's hat beside it as on the flat chart. */
+function IslandTag({ id, state, here, selected, quiet, onPick }: {
+  id: IslandId, state: ChartState, here: IslandId, selected?: IslandId, quiet?: boolean, onPick?: (id: IslandId) => void,
+}) {
+  const marks = {
+    'data-island': id, 'data-here': id === here || undefined, 'data-picked': (selected === id && id !== here) || undefined,
+    'data-new': !state.visited(id) || undefined, 'data-quiet': quiet || undefined,
+  }
+  const inside = <>
+    {state.scenes.has(id) && <span className="sea-3d-scene" aria-hidden="true">!</span>}
+    {state.luffy === id && <svg className="sea-3d-luffy" viewBox="-18 -14 36 24" aria-hidden="true"><StrawHat/></svg>}
+    <span className="sea-3d-name">{islands[id].name}{state.ruined(id) ? '（廢墟）' : ''}</span>
+  </>
+  return onPick
+    ? <button type="button" className="sea-3d-island" {...marks} aria-label={islands[id].name + '，' + state.status(id)} aria-pressed={selected === id} onClick={() => onPick(id)}>{inside}</button>
+    : <span className="sea-3d-island" {...marks}>{inside}</span>
+}
+
+/** Names of places that are not islands, pinned to the 3D chart. */
+const SeaPlaces = () => <>
+  <span className="sea-3d-place" data-at={`${reversePeak[0]} ${reversePeak[1] + 100} 0.5`} data-pin="middle">顛倒山</span>
+  <span className="sea-3d-place sea-3d-tiny" data-at={`${redLine.far} 866 0.5`} data-pin="middle">海底一萬公尺</span>
+  {[redLine.reverse, redLine.far].map(x => <span key={x} className="sea-3d-place sea-3d-red" data-at={`${x} 260 8.5`} data-pin="middle">紅土大陸</span>)}
+</>
+
 /** The stretch of sea around the party, in the side panel. Opens the whole chart. */
 export function SeaPreview({ world, here, onOpen }: { world: View['world'], here: IslandId, onOpen: () => void }) {
   const uid = 'p' + useId().replace(/\W/g, '')
@@ -167,10 +244,18 @@ export function SeaPreview({ world, here, onOpen }: { world: View['world'], here
   const centre = [x, ...neighbours.map(n => n[0])].reduce((sum, n) => sum + n, 0) / (neighbours.length + 1)
   const left = clamp(clamp(centre - w / 2, x - w + 80, x - 80), 0, W - w)
   const top = clamp(y - h / 2, 0, H - h)
-  return <button type="button" className="sea-preview" onClick={onOpen} aria-label="展開世界地圖">
-    <svg viewBox={[left, top, w, h].join(' ')} aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+  const host = useRef<HTMLSpanElement>(null)
+  const names = useRef<HTMLSpanElement>(null)
+  const state = chartState(here, world)
+  const sea3d = useSea3d(host, names, { x: left + w / 2, y: top + h / 2, across: w }, seaMarks(state, here), 0)
+  return <button type="button" className="sea-preview" data-3d={sea3d.ready || undefined} onClick={onOpen} aria-label="展開世界地圖">
+    {!sea3d.ready && <svg viewBox={[left, top, w, h].join(' ')} aria-hidden="true" preserveAspectRatio="xMidYMid slice">
       <Ocean uid={uid}/><Islands here={here} world={world} unit={1.55} uid={uid}/>
-    </svg>
+    </svg>}
+    {sea3d.solid && <span ref={host} className="sea-3d" aria-hidden="true"/>}
+    {sea3d.solid && <span ref={names} className="sea-3d-names" aria-hidden="true" hidden={!sea3d.ready}>
+      {ids.map(id => <IslandTag key={id} id={id} state={state} here={here}/>)}
+    </span>}
     <span className="sea-preview-open">展開世界地圖</span>
   </button>
 }
@@ -184,7 +269,9 @@ export function SeaChartDialog({ world, here, canSail, onCourse, onClose }: {
 }) {
   const uid = 'd' + useId().replace(/\W/g, '')
   const dialog = useRef<HTMLDialogElement>(null)
-  const svg = useRef<SVGSVGElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const host = useRef<HTMLDivElement>(null)
+  const names = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [frame, setFrame] = useState<Frame>()
   const [selected, setSelected] = useState<IslandId>(here)
@@ -213,7 +300,7 @@ export function SeaChartDialog({ world, here, canSail, onCourse, onClose }: {
     if (!element.open) element.showModal()
   }, [])
   useLayoutEffect(() => {
-    const element = svg.current!
+    const element = stage.current!
     const measure = () => {
       const box = { w: element.clientWidth, h: element.clientHeight }
       if (!box.w || !box.h) return
@@ -226,7 +313,7 @@ export function SeaChartDialog({ world, here, canSail, onCourse, onClose }: {
     return () => observer.disconnect()
   }, [])
   useEffect(() => {
-    const element = svg.current!
+    const element = stage.current!
     const wheel = (event: WheelEvent) => {
       event.preventDefault()
       const box = element.getBoundingClientRect()
@@ -248,9 +335,9 @@ export function SeaChartDialog({ world, here, canSail, onCourse, onClose }: {
     pointers.current.set(event.pointerId, now)
     dragged.current += Math.abs(now.x - last.x) + Math.abs(now.y - last.y)
     // Capture only once it is clearly a drag, so a plain tap still reaches the island under it.
-    if (dragged.current > 6 && !svg.current!.hasPointerCapture(event.pointerId)) svg.current!.setPointerCapture(event.pointerId)
+    if (dragged.current > 6 && !stage.current!.hasPointerCapture(event.pointerId)) stage.current!.setPointerCapture(event.pointerId)
     if (other) {
-      const box = svg.current!.getBoundingClientRect()
+      const box = stage.current!.getBoundingClientRect()
       const before = Math.hypot(last.x - other.x, last.y - other.y)
       const after = Math.hypot(now.x - other.x, now.y - other.y)
       if (before && after) zoom(before / after, (now.x + other.x) / 2 - box.left, (now.y + other.y) / 2 - box.top)
@@ -265,6 +352,15 @@ export function SeaChartDialog({ world, here, canSail, onCourse, onClose }: {
   const mates = party(world).filter(m => islandAt(m.character!.place) === selected)
   const region = islands[selected].about.split('：')
   const view = frame ?? { x: W / 2, y: H / 2, unit: 1 }
+  const state = chartState(here, world, selected)
+  const sea3d = useSea3d(host, names, frame && size.w ? { x: frame.x, y: frame.y, across: size.w * frame.unit } : undefined, seaMarks(state, here, selected), 1)
+  /** A tap on the 3D sea picks the island under it; the names are buttons of their own. */
+  const pickInSea = (event: ReactMouseEvent) => {
+    if (!sea3d.ready || (event.target as Element).closest('button')) return
+    const box = stage.current!.getBoundingClientRect()
+    const id = sea3d.pick(event.clientX - box.left, event.clientY - box.top)
+    if (id) setSelected(id)
+  }
   let status: ReactNode
   if (selected === here) status = <p>你在這裡。</p>
   else if (ruined) status = <p>這座島已經化為廢墟，不能靠岸。</p>
@@ -289,15 +385,22 @@ export function SeaChartDialog({ world, here, canSail, onCourse, onClose }: {
       </div>
     </header>
     <div className="sea-chart-body">
-      <div className="sea-chart-view">
-        <svg ref={svg} viewBox={[view.x - size.w * view.unit / 2, view.y - size.h * view.unit / 2, size.w * view.unit || W, size.h * view.unit || H].join(' ')}
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
-          onClickCapture={event => { if (dragged.current > 6) event.stopPropagation() }} role="group" aria-label="海圖上的島嶼">
+      <div ref={stage} className="sea-chart-view" data-3d={sea3d.ready || undefined}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
+        onClickCapture={event => { if (dragged.current > 6) event.stopPropagation() }} onClick={pickInSea}>
+        {!sea3d.ready && <svg viewBox={[view.x - size.w * view.unit / 2, view.y - size.h * view.unit / 2, size.w * view.unit || W, size.h * view.unit || H].join(' ')}
+          role="group" aria-label="海圖上的島嶼">
           <rect x="-12" y="-12" width={W + 24} height={H + 24} fill="#f3e7c6" stroke="#6d4f1c" strokeWidth="3"/>
           <Ocean uid={uid}/>
           <Islands here={here} world={world} selected={selected} unit={view.unit} uid={uid} onPick={setSelected}/>
           <rect width={W} height={H} fill="none" stroke="#6d4f1c" strokeWidth="4"/>
-        </svg>
+        </svg>}
+        {sea3d.solid && <div ref={host} className="sea-3d" aria-hidden="true"/>}
+        {sea3d.solid && <div ref={names} className="sea-3d-names" role="group" aria-label="海圖上的島嶼" hidden={!sea3d.ready}>
+          {ids.map(id => <IslandTag key={id} id={id} state={state} here={here} selected={selected}
+            quiet={view.unit >= 2.5 && id !== here && id !== selected} onPick={setSelected}/>)}
+          <SeaPlaces/>
+        </div>}
       </div>
       <section className="sea-chart-card" aria-label="島嶼資訊" aria-live="polite">
         <p className="sea-chart-region">{region.length > 1 ? region[0] : '海上'}</p>
