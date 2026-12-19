@@ -5,6 +5,9 @@
 .party-card[data-you] { border: 2px solid #4f9bd6; }
 .party-card[data-down] { opacity: .55; filter: grayscale(.8); }
 .party-medal { flex: none; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; color: #fff; font-weight: 900; background: #3f8a93; }
+/* Luffy's crew: a warm card and a red medal, so they read apart from the players and the companions. */
+.party-card[data-crew] { border-color: #e2c08a; background: linear-gradient(135deg, #fbf1de, #fbfcfa 70%); }
+.party-card[data-crew] .party-medal { background: #c2412d; }
 .party-body { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: .18rem; }
 .party-line { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem; min-width: 0; }
 .party-line strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }

@@ -15,7 +15,8 @@ const failed = /未命中|未成功|失敗|沒能甩開|不肯罷休|落在海�
 const passed = /成功|傷害 \d|收手了|採到|穩住車身/
 
 function labelOf(before: string) {
-  const text = before.split(/[。！\n]/).at(-1)!.trim().replace(/[：:，,]+$/, '').trim()
+  // 「【草帽一夥】魯夫」 is the same 魯夫 the foes hit: the tag only marks the Straw Hats' own blows in the text.
+  const text = before.split(/[。！\n]/).at(-1)!.trim().replace(/[：:，,]+$/, '').replace(/^【草帽一夥】/, '').trim()
   const blow = /^(.+?)對(.+?)(?:使出.*|開砲)$/.exec(text) ?? /^(.+?)反擊(.+)$/.exec(text) ?? /^(.+?)使出.*攻擊(.+)$/.exec(text) ?? /^(.+?)勸(.+?)住手/.exec(text)
   if (blow) return blow[1] + ' → ' + blow[2]
   const free = /^自由行動判定（(.+)）$/.exec(text)

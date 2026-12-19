@@ -45,6 +45,14 @@ test('戰鬥一回合的每顆骰子都標出誰打誰', () => {
   ])
 })
 
+test('草帽一夥的骰子：【草帽一夥】魯夫和被打的魯夫是同一個人', () => {
+  const round = [
+    '【草帽一夥】魯夫使出橡膠手槍攻擊亞爾麗塔，D20 19，合計 53／29，傷害 160。亞爾麗塔 HP 321／481。',
+    '亞爾麗塔反擊魯夫，D20 12，合計 37／26，傷害 90。魯夫 HP 1570／1660。',
+  ].join('\n')
+  assert.deepEqual(diceIn(round).map(roll => [roll.label, roll.blow, roll.success]), [['魯夫 → 亞爾麗塔', 'ours', true], ['亞爾麗塔 → 魯夫', 'foe', true]])
+})
+
 test('沒有骰子的結果不會有動畫', () => {
   assert.deepEqual(diceIn('你抵達風車村港口。'), [])
   assert.deepEqual(diceIn('價格 D20 99 貝里'), [])

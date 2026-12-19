@@ -121,12 +121,16 @@ function playerBlow(player: Attacker | undefined, spoken: string): { effect: Eff
   return { effect: effectOfMove(named) ?? weapon, move: named, power: techniquePower[technique?.style ?? 'special'] ?? 1.5 }
 }
 
+/** A round's lines without the 【草帽一夥】 tag on the Straw Hats' own, so 「【草帽一夥】魯夫」 is the same 魯夫 the foes hit. */
+export const untagged = (text: string) => text.split('\n').map(line => line.replace(/^【草帽一夥】/, ''))
+
 const tail = '，D20 (\\d+)，合計 -?\\d+／-?\\d+，傷害 (\\d+)'
 const left = '(?:（[^）]*）)?。(?:.+? HP (\\d+)／(\\d+))?'
 const byPlayer = new RegExp('^(.+?)對(.+?)使出(.+?)' + tail + left)
 const byCannon = new RegExp('^(.+?)對(.+?)(開砲)' + tail + left)
 const byAlly = new RegExp('^(.+?)使出(.+)攻擊(.+?)' + tail + left)
-const byFoe = new RegExp('^(.+?)反擊(.+?)' + tail)
+/** A foe's blow; on a Straw Hat it says the HP they have left this fight. */
+const byFoe = new RegExp('^(.+?)反擊(.+?)' + tail + left)
 /** A player on guard striking back at a foe who missed them (rules/combat.ts counter). */
 const byCounter = new RegExp('^(.+?)擋下攻擊順勢反擊(.+?)' + tail + left)
 const byDial = /^(.+?)按下火焰貝，一道火柱噴向(.+?)，傷害 (\d+)。(?:.+? HP (\d+)／(\d+))?/
@@ -139,7 +143,7 @@ function forgedIn(line: string): Strike['forged'] {
 
 /** Every blow that did damage, in the order it was struck. */
 export function strikesIn(text: string, players: Attacker[], lost?: Partial<Record<NpcId, true>>): Strike[] {
-  const lines = text.split('\n')
+  const lines = untagged(text)
   const out: Strike[] = []
   lines.forEach((line, i) => {
     const felled = (name: string) => line.includes(name + '倒下') || (lines[i + 1] ?? '').startsWith(name + '倒下')
@@ -167,7 +171,7 @@ export function strikesIn(text: string, players: Attacker[], lost?: Partial<Reco
     if (m) {
       const npc = npcNamed(m[1])
       const tier = npc ? npcProfiles[npc].tier : /巨型海王類/.test(m[1]) ? 4 : 1
-      push({ from: m[1], to: m[2], side: 'foe', ...npcStyle(m[1], lost), power: 1 + tier * .16 }, m[3], m[4])
+      push({ from: m[1], to: m[2], side: 'foe', ...npcStyle(m[1], lost), power: 1 + tier * .16 }, m[3], m[4], m[5], m[6])
     }
   })
   return out

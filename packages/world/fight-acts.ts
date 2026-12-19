@@ -3,7 +3,7 @@
 // words, persuasion, smoke and running away. Read in the order the text tells it, for the fight tray to play.
 // Presentation only: the rules have already decided everything.
 import type { NpcId } from '../shared/protocol.ts'
-import { strikesIn } from './strikes.ts'
+import { strikesIn, untagged } from './strikes.ts'
 import type { Attacker, Effect, Strike } from './strikes.ts'
 
 type Side = Strike['side']
@@ -33,7 +33,7 @@ function swing(line: string, players: Attacker[], lost?: Partial<Record<NpcId, t
 
 /** Every act of a round, in the order its text tells them. */
 export function actsIn(text: string, players: Attacker[], lost?: Partial<Record<NpcId, true>>): Act[] {
-  const lines = text.split('\n')
+  const lines = untagged(text)
   const out: Act[] = []
   lines.forEach((line, i) => {
     // Blows that did damage: the tray's own parser, given the next line too so it sees who fell.

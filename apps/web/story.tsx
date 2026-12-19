@@ -158,7 +158,7 @@ export function Story({ view, send, history, connected, gap, review }: {
   const idle = rolling && !dice.length && !strikes.length && !acts.length ? rolling.seq : 0
   useEffect(() => { if (idle) setRolled(idle) }, [idle])
   // Who stands on our side of the tray: the players and the companions with them; everyone else in an act is a foe.
-  const ourNames = new Set([...attackers.map(c => c.name), ...companionIds(view.world).map(npc => npcs[npc])])
+  const ourNames = new Set([...attackers.map(c => c.name), ...companionIds(view.world).map(npc => npcs[npc]), ...(world.combat?.crew ?? []).map(mate => mate.name)])
   const actors = acts.flatMap(actorsOf).map(name => ({ name, side: ourNames.has(name) ? 'ours' as const : 'foe' as const }))
   const fight = dice.some(roll => roll.blow) || strikes.length > 0 || acts.length > 0 ? lineUp(dice, strikes, attackers.map(c => c.name), 5, actors) : undefined
   /** HP on the tray: what everyone had before this round, and what they have now. */
@@ -167,6 +167,8 @@ export function Story({ view, send, history, connected, gap, review }: {
     for (const strike of [...strikes].reverse()) if (strike.hp !== undefined && strike.maxHp)
       out[strike.to] = { hp: Math.min(strike.maxHp, strike.hp + strike.damage), max: strike.maxHp, end: out[strike.to]?.end ?? strike.hp }
     for (const foe of world.combat?.foes ?? []) out[foe.name] = { hp: foe.hp, max: foe.maxHp, end: out[foe.name]?.end ?? foe.hp }
+    // The Straw Hats' HP lasts only this fight; a blow says what it left, and whoever was not hit keeps theirs.
+    for (const mate of world.combat?.crew ?? []) out[mate.name] = { hp: mate.hp, max: mate.max, end: out[mate.name]?.end ?? mate.hp }
     for (const member of party(world)) {
       const after = attackers.find(c => c.name === member.character!.name)
       out[member.character!.name] = { hp: member.character!.hp, max: maxHP(member.character!), end: after?.hp ?? member.character!.hp }
@@ -383,7 +385,9 @@ export function Story({ view, send, history, connected, gap, review }: {
           allies={[...crew.filter(m => combat.participants.includes(m.id)).map(m => ({ id: m.id, name: m.character!.name, hp: m.character!.hp, max: maxHP(m.character!),
             sta: m.character!.sta, staMax: maxSTA(m.character!), locked: combat.locked.includes(m.id), you: m.id === player })),
           ...companionIds(world).filter(npc => npcPlace(world, npc) === combat.place).map(npc => ({ id: npc, name: npcs[npc],
-            hp: world.companions![npc]!.hp, max: companionMaxHp(world, npc), companion: true }))]}/>}
+            hp: world.companions![npc]!.hp, max: companionMaxHp(world, npc), companion: true })),
+          ...(combat.crew ?? []).map(mate => ({ id: 'crew:' + mate.npc, name: mate.name, hp: mate.down ? 0 : mate.hp, max: mate.max, companion: true, crew: true,
+            state: mate.acting ? '上場' : '待命' }))]}/>}
         <form className="composer" onSubmit={submit}>
           {!chat && !combat && <div className="action-suggestions">
             <p className="hint">你在<strong>{location}</strong>。{character.conversingWith && '你正和' + npcs[character.conversingWith] + '交談。'}</p>

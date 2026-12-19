@@ -149,3 +149,20 @@ test('戰鬥動畫只給參戰的人看：沒加入戰鬥的隊友只讀文字�
   const voyage = '小帆船從黎明島出航，航海 D20 12＋3＝15，越過平穩海面，耗時 3 小時。'
   assert.equal(watches(voyage, '娜美', [a, b]), true, '出航的骰子大家都看')
 })
+
+test('草帽一夥：打中魯夫那行寫著他還剩多少 HP，動畫讀得出來；【草帽一夥】魯夫就是同一個魯夫', () => {
+  const strikes = strikesIn([
+    '【草帽一夥】魯夫使出橡膠火箭砲攻擊惡龍，D20 16，合計 44／37，傷害 160。惡龍 HP 1650／2000。',
+    '惡龍反擊魯夫，D20 14，合計 29／19，傷害 90。魯夫 HP 1160／2000。',
+    '惡龍反擊索隆，D20 18，合計 33／19，傷害 300。索隆 HP 0／1800。',
+    '【草帽一夥】索隆倒下了，這場戰鬥沒辦法再出手。',
+    '惡龍反擊阿浪，D20 9，合計 24／19，傷害 80。',
+  ].join('\n'), players)
+  assert.deepEqual(strikes.map(s => [s.from, s.to, s.side, s.damage, s.hp, s.maxHp, s.ko]), [
+    ['魯夫', '惡龍', 'ours', 160, 1650, 2000, false],
+    ['惡龍', '魯夫', 'foe', 90, 1160, 2000, false],
+    ['惡龍', '索隆', 'foe', 300, 0, 1800, true],
+    ['惡龍', '阿浪', 'foe', 80, undefined, undefined, false],
+  ])
+  assert.equal(strikes[0].effect, npcStyle('魯夫').effect, '魯夫的招式照他自己的特效')
+})

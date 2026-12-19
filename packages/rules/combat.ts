@@ -505,7 +505,7 @@ function resolveRound(world: World, combat: Combat, roll: Roll, opening: string)
     let damage = hit ? Math.max(0, dice.reduce((a, b) => a + b, 0) + foe.bonus) * scale : 0
     if (hit && x && mine) damage = soften(x, mine, damage)
     const fallen = hit ? victim.hurt(damage) : undefined
-    lines.push(foe.name + '反擊' + victim.name + '，D20 ' + natural + '，合計 ' + total + '／' + def + (hit ? '，傷害 ' + damage + '。' : dodge + '，未命中。'))
+    lines.push(foe.name + '反擊' + victim.name + '，D20 ' + natural + '，合計 ' + total + '／' + def + (hit ? '，傷害 ' + damage + '。' + (victim.left?.() ?? '') : dodge + '，未命中。'))
     if (fallen) lines.push(fallen)
     if (!hit && x && mine && x.hp > 0) {
       if (fxOf(x, 'missHit')) mine.missHit = fxOf(x, 'missHit')
@@ -581,8 +581,9 @@ function weakHint(foe: Foe, fighter?: Character) {
   return '\n（' + foe.weak.map(w => tips[w]).join('') + '）'
 }
 
-/** Something a foe can hit: a player or an NPC companion. `hurt` applies the damage and returns a line when the target falls. */
-type Victim = { name: string, def: number, hurt: (damage: number) => string | undefined, character?: Character, member?: Member, guarding?: boolean }
+/** Something a foe can hit: a player or an NPC companion. `hurt` applies the damage and returns a line when the target falls;
+ * `left` says the HP left after a blow, for targets whose HP shows nowhere else (the Straw Hats' lasts only this fight). */
+type Victim = { name: string, def: number, hurt: (damage: number) => string | undefined, left?: () => string, character?: Character, member?: Member, guarding?: boolean }
 
 /** Companions on the spot strike the weakest standing foe once each, after the players; they never need orders. */
 /** How many Straw Hats strike in a round. */
@@ -617,9 +618,11 @@ function crewTargets(world: World, combat: Combat): Victim[] {
     const fight = crewFighter(world, npc, level)
     if (!fight) return []
     const mark = crewMark(combat, npc)
-    mark.hp ??= fight.hp
+    mark.max ??= Math.max(fight.hp, mark.hp ?? 0)
+    mark.hp ??= mark.max
     return [{
       name: npcs[npc], def: fight.def,
+      left: () => npcs[npc] + ' HP ' + mark.hp + '／' + mark.max + '。',
       hurt: (damage: number) => {
         mark.hp = Math.max(0, mark.hp - damage)
         if (mark.hp > 0) return undefined
@@ -627,6 +630,20 @@ function crewTargets(world: World, combat: Combat): Victim[] {
         return '【草帽一夥】' + npcs[npc] + '倒下了，這場戰鬥沒辦法再出手。'
       },
     }]
+  })
+}
+
+/** The Straw Hats beside the players in this fight with the HP they have left in it, for our side's cards and the fight
+ * tray. `acting` marks the ones in the line this round; the others wait their turn. Read only: nothing is set up here. */
+export function crewVitals(world: World, combat: Combat) {
+  const level = strongest(world, combat)
+  const acting = crewActing(world, combat.place, combat.round, combat)
+  return strawHatAllies(world, combat.place).flatMap(npc => {
+    const fight = crewFighter(world, npc, level)
+    if (!fight) return []
+    const mark = combat.marks?.['草帽:' + npc]
+    const hp = mark?.hp ?? mark?.max ?? fight.hp
+    return [{ npc, name: npcs[npc], hp, max: Math.max(mark?.max ?? fight.hp, hp), down: !!mark?.down, acting: acting.includes(npc) }]
   })
 }
 

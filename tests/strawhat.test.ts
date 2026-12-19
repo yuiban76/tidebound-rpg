@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { makeCharacter, maxHP, resolve } from '../packages/rules/engine.ts'
 import { crewIsland, followCaptain, passTime, startStrawHat, storyHold, strawHatAllies } from '../packages/rules/strawhat.ts'
+import { crewVitals } from '../packages/rules/combat.ts'
 import { minuteOf } from '../packages/world/canon.ts'
 import { npcFoe } from '../packages/world/foes.ts'
 import { newWorld, npcPlace, party } from '../packages/world/village.ts'
@@ -217,6 +218,32 @@ test('跟魯夫出航要全隊過半同意：一個人說了只算一票，取�
   assert.equal(world.choiceVotes?.['sail:wind'], undefined, '出發後票就清掉')
 })
 
+test('草帽夥伴的 HP 會被敵人打掉：命中那行寫出剩下的 HP，我方卡片和戰鬥動畫讀得到', () => {
+  const { world, member, c } = crew(1, 20)
+  sailTo(world, member, 'cocoyasi')
+  delete world.chapters?.cocoyasi
+  c.place = 'arlongPark'
+  let log = act(world, member, { kind: 'attack', target: '惡龍' }, dice(10)) + '\n'
+  const lineup = crewVitals(world, world.combat!)
+  assert.deepEqual(lineup.map(mate => mate.name), ['魯夫', '索隆', '騙人布', '香吉士'], '在場的草帽一夥都列出來')
+  assert.equal(lineup.filter(mate => mate.acting).length, 2, '這一回合上場兩個人')
+  for (let i = 0; i < 3 && world.combat; i++) {
+    c.hp = 1_000_000
+    log += act(world, member, { kind: 'guard' }, dice(...Array(30).fill(15))) + '\n'
+  }
+  assert.ok(world.combat, '戰鬥還在進行')
+  // Arlong's officers fight beside him, so anyone on that side may land the blow.
+  const hits = [...log.matchAll(/^[^\n]+?反擊(魯夫|索隆|騙人布|香吉士)，D20 \d+，合計 \d+／\d+，傷害 (\d+)。\1 HP (\d+)／(\d+)。/gm)]
+  assert.ok(hits.length > 0, '魚人們打中了草帽夥伴')
+  for (const mate of crewVitals(world, world.combat!)) {
+    const mine = hits.filter(hit => hit[1] === mate.name)
+    const taken = mine.reduce((sum, hit) => sum + Number(hit[2]), 0)
+    if (mate.down) assert.ok(mate.hp === 0 && taken >= mate.max, mate.name + '被打倒了')
+    else assert.equal(mate.max - mate.hp, taken, mate.name + '扣掉的正好是被打的傷害')
+    if (mine.length) assert.deepEqual([mate.hp, mate.max], [Number(mine.at(-1)![3]), Number(mine.at(-1)![4])], mate.name + '卡片上的 HP 和最後那行寫的一樣')
+  }
+})
+
 test('敵人不只打玩家：這一回合上場的草帽夥伴也會被打，倒下的人這場就不再出手', () => {
   const { world, member, c } = crew(1, 20)
   sailTo(world, member, 'cocoyasi')
@@ -231,7 +258,7 @@ test('敵人不只打玩家：這一回合上場的草帽夥伴也會被打，�
     c.hp = 1_000_000
     log += act(world, member, { kind: 'guard' }, dice(...Array(30).fill(15)))
   }
-  assert.match(log, /惡龍反擊(魯夫|索隆|騙人布|香吉士)/, '草帽夥伴被打到了')
+  assert.match(log, /惡龍反擊(魯夫|索隆|騙人布|香吉士)，D20 \d+，合計 \d+／\d+，傷害 \d+。\1 HP \d+／\d+。/, '草帽夥伴被打到了，也寫出還剩多少 HP')
   assert.match(log, /【草帽一夥】.+倒下了，這場戰鬥沒辦法再出手/)
   const fallen = /【草帽一夥】(.+?)倒下了/.exec(log)![1]
   const after = log.slice(log.indexOf(fallen + '倒下了'))
