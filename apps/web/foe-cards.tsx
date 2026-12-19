@@ -49,14 +49,16 @@ function FoeCard({ foe, boss, mark, seq, target, onPick }: { foe: FoeView, boss:
   }, [share])
   const out = foe.down || foe.surrendered
   const tone = share > .5 ? 'high' : share > .2 ? 'mid' : 'low'
-  // Keyed by the round, so the shake and flash play again on every hit while the HP trail above keeps its state.
+  // Keyed by the round, so the shake and flash play again on every hit while the HP trail above keeps its state. The
+  // number that pops out is keyed by the round too: the two keys are named apart, since siblings sharing a key leave the
+  // old body behind and the card fills up with copies of itself.
   const hit = mark && mark.damage > 0 ? seq : 0
   // A standing foe can be picked as the target of the panel's buttons.
   const pick = !out && onPick
   return <li className="foe-card" data-boss={boss || undefined} data-out={out || undefined} data-target={target || undefined} style={{ '--side': look.colour } as CSSProperties}
     onClick={pick ? onPick : undefined} role={pick ? 'button' : undefined} tabIndex={pick ? 0 : undefined} aria-pressed={pick ? !!target : undefined}
     onKeyDown={pick ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick() } } : undefined}>
-    <div className="foe-inner" key={hit} data-hit={hit || undefined}>
+    <div className="foe-inner" key={'body-' + hit} data-hit={hit || undefined}>
     <div className="foe-medal" aria-hidden="true"><img src={foeFace(foe.faction)} alt=""/><FactionGlyph faction={foe.faction}/></div>
     <div className="foe-body">
       <div className="foe-line">
@@ -77,7 +79,7 @@ function FoeCard({ foe, boss, mark, seq, target, onPick }: { foe: FoeView, boss:
       </div>
     </div>
     </div>
-    {mark && <span key={seq} className="foe-pop" data-crit={mark.crit || undefined} data-miss={mark.missed || undefined}>
+    {mark && <span key={'pop-' + seq} className="foe-pop" data-crit={mark.crit || undefined} data-miss={mark.missed || undefined}>
       {mark.missed ? 'MISS' : (mark.crit ? '爆擊 ' : '') + '−' + mark.damage.toLocaleString('en-US')}</span>}
     {foe.down && <span className="foe-ko" aria-hidden="true">KO</span>}
   </li>
